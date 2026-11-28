@@ -94,17 +94,21 @@ phraseIn.addEventListener("input", () => {
   count.classList.toggle("is-done", finished);
 });
 
-// The download names the file for the chosen platform.
+// The download names the file for the chosen platform and links straight to it.
+// Each release renames the .deb and the .msi, so bump RELEASE and FILES with it (RELEASE_CHECKLIST.md).
+const RELEASE = "https://github.com/organiza-project/organiza/releases/download/v1.0.0/";
 const FILES = {
-  Android: ["the .apk", "for Android 8 and later."],
-  Linux: ["the .deb", "for Ubuntu and Debian."],
-  Windows: ["the .msi", "for Windows 11."],
+  Android: ["the .apk", "for Android 8 and later.", "organiza-release.apk"],
+  Linux: ["the .deb", "for Ubuntu and Debian.", "organiza_1.0.0-1_amd64.deb"],
+  Windows: ["the .msi", "for Windows 11.", "Organiza-1.0.0.msi"],
 };
 document.querySelectorAll('.segmented input').forEach((choice) => choice.addEventListener("change", () => {
-  const [kind, rest] = FILES[choice.value];
+  const [kind, rest, file] = FILES[choice.value];
   document.querySelector(".dialog-kind").textContent = kind;
   document.querySelector(".dialog-file").lastChild.textContent = ` ${rest}`;
   document.querySelector(".dialog-os").textContent = choice.value;
+  document.querySelector(".dialog-go").href = RELEASE + file;
+  document.querySelectorAll(".dialog-note").forEach((note) => { note.hidden = note.dataset.for !== choice.value; });
 }));
 // Start on the visitor's own platform when it is one of the three.
 const platform = /Android/i.test(navigator.userAgent) ? "Android" : /Windows/i.test(navigator.userAgent) ? "Windows" : /Linux/i.test(navigator.userAgent) ? "Linux" : null;

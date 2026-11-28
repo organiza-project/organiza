@@ -18,6 +18,13 @@ the device or sent ([ADR-0005](ADR.md)). You can read every line of it in this r
 1. When Play Protect says the app is harmful or unknown, tap **More details**.
 2. Tap **Install anyway**.
 
+If there is no **Install anyway**, turn Play Protect off for the install:
+
+1. In the Play Store, tap your profile picture, then **Play Protect** and the gear.
+2. Turn off **Scan apps with Play Protect**.
+3. Install the APK, open Organiza and finish the permissions it asks for.
+4. Turn **Scan apps with Play Protect** back on if you like.
+
 In some countries Play Protect refuses sideloaded apps that ask for accessibility outright when
 they are opened from a browser or file manager. Installing over USB is not affected:
 
@@ -55,7 +62,7 @@ after a blocked attempt.
 | `INSTALL_FAILED_OLDER_SDK` | The phone runs Android 7 or older | Not supported; Organiza needs Android 8.0 |
 | `INSTALL_PARSE_FAILED_NOT_APK`, or "package appears to be invalid" | The file was damaged or cut short in transfer | Compare `sha256sum` of the file on both ends, and copy it again |
 | `INSTALL_FAILED_USER_RESTRICTED` | On Xiaomi and some others, installing over USB is a separate switch | Turn on **Install via USB** in Developer options |
-| Blocked by Play Protect | See [above](#play-protect-blocks-the-install) | **More details** > **Install anyway**, or install over USB |
+| Blocked by Play Protect | See [above](#play-protect-blocks-the-install) | **More details** > **Install anyway**, turn Play Protect off for the install, or install over USB |
 
 None of these can be fixed from inside Organiza: Android checks the signature, the version and the
 SDK level before any of the app's code runs. Minifying the release build (R8) cannot cause them

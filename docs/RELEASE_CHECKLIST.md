@@ -81,7 +81,7 @@ differs. That erases the phone's Organiza data.
 
 - [ ] Tag the release commit: `git tag -a v1.0.0 -m "Organiza 1.0.0"`, then `git push origin v1.0.0`
 - [ ] Create the GitHub release from the tag, and attach the APK, the `.deb`, the MSI and `SHA256SUMS`
-- [ ] Open the site and the README install links and make sure each one downloads
+- [ ] Bump `RELEASE` and the file names in `site/site.js` and the APK link in `site/index.html`, then open the site and the README install links and make sure each one downloads
 
 ## Known limits in 1.0
 

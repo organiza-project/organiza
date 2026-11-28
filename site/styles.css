@@ -211,6 +211,12 @@ h3 { font-size: var(--t-body); font-weight: 600; line-height: 1.3; }
 }
 .dialog-go:hover { color: var(--on-accent); background: var(--accent); transform: translateY(-1px); }
 .dialog-go:active { transform: translateY(1px); }
+.dialog-note { margin-top: 18px; padding: 16px; background: var(--surface); border-radius: var(--radius); font-size: var(--t-small); color: var(--muted); }
+.dialog-note[hidden] { display: none; }
+.dialog-note strong, .dialog-note-title { color: var(--ink); font-weight: 600; }
+.dialog-note ol { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+.dialog-note p + p { margin-top: 4px; }
+.dialog-note a { display: inline-block; margin-top: 10px; color: var(--ink); }
 
 /* The footer: one quiet line after open ground. */
 .foot {

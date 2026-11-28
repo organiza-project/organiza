@@ -152,7 +152,7 @@
 <section id="download" class="cta" aria-labelledby="cta-title">
   <div class="cta-words">
     <h2 id="cta-title">Start on purpose</h2>
-    <p>Free, with no account needed. The button opens the releases on GitHub, with an installer for each platform.</p>
+    <p>Free, with no account needed. The button downloads the installer for your device. Every release, with its checksums, is also <a href="https://github.com/organiza-project/organiza/releases">on GitHub</a>.</p>
   </div>
   <div class="dialog" data-ui>
     <img src="img/mark.svg" width="56" height="56" alt="">
@@ -165,7 +165,20 @@
       <label><input type="radio" name="os" value="Windows"><span>Windows</span></label>
     </fieldset>
     <p class="dialog-file">Get <strong class="dialog-kind">the .apk</strong> for Android 8 and later.</p>
-    <a class="dialog-go" href="https://github.com/organiza-project/organiza/releases">Download for <span class="dialog-os">Android</span></a>
+    <a class="dialog-go" href="https://github.com/organiza-project/organiza/releases/download/v1.0.0/organiza-release.apk">Download for <span class="dialog-os">Android</span></a>
+    <div class="dialog-note" data-for="Android">
+      <p class="dialog-note-title">Before you install, turn off Play Protect</p>
+      <p>Organiza uses accessibility to see which app is open, and Play Protect blocks that for apps installed from a file.</p>
+      <ol>
+        <li>In the Play Store, tap your picture, then <strong>Play Protect</strong>, the gear, and turn off <strong>Scan apps with Play Protect</strong>.</li>
+        <li>Open the downloaded file and tap <strong>Install</strong>.</li>
+        <li>Open Organiza. It walks you through the permissions. Then you can turn Play Protect back on.</li>
+      </ol>
+      <a href="https://github.com/organiza-project/organiza/blob/main/TROUBLESHOOTING.md#android">Other ways, and why</a>
+    </div>
+    <div class="dialog-note" data-for="Windows" hidden>
+      <p>The installer is not code-signed yet. If SmartScreen warns, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+    </div>
   </div>
 </section>
 
