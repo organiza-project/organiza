@@ -396,6 +396,7 @@ after=$(usage_seconds com.android.settings)
 check_between "time in front is counted to the second" 17 26 "$((after - before))"
 sleep 10
 check_eq "time in the background is not counted" "$after" "$(usage_seconds com.android.settings)"
+check_eq "the home screen is not counted as an app" "0" "$(usage_seconds "$launcher")"
 
 echo "--- uninstall protection"
 check "admin blocks uninstall" "DELETE_FAILED" "$(shell pm uninstall "$APP")"

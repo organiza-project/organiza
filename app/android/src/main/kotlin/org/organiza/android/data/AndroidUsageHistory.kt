@@ -4,6 +4,8 @@ import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.pm.PackageManager
+import android.content.Intent
 import android.os.Process
 import java.time.Duration
 import java.time.Instant
@@ -24,10 +26,19 @@ class AndroidUsageHistory(private val context: Context) : AppUsage {
     override fun foregroundTime(app: PackageName, from: Instant, to: Instant): Duration =
         perApp(from, to)[app] ?: Duration.ZERO
 
-    /** Every app's foreground time in the window, the sum of which is screen time. */
+    /**
+     * Every app's foreground time in the window, the sum of which is screen time. The home screen is not an
+     * app anyone uses, so it is left out, as Android's own Digital Wellbeing does.
+     */
     override fun perApp(from: Instant, to: Instant): Map<PackageName, Duration> {
         val end = minOf(to, Instant.now())
-        return ForegroundTime.perApp(events(from.minus(LOOKBACK), end), from, end)
+        return ForegroundTime.perApp(events(from.minus(LOOKBACK), end), from, end).filterKeys { it.value != home }
+    }
+
+    // Only the default home app: Settings also declares a fallback home screen, and its time is real use.
+    private val home: String? by lazy {
+        context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName
     }
 
     // Reads from before the window so an app already open at its start is counted from there.
