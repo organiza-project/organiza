@@ -6,7 +6,7 @@ Tick each line before publishing. The automated part was last run on 2026-11-18 
 
 - [x] `./gradlew test`: every JVM test passes
 - [x] `./gradlew :app:android:connectedDebugAndroidTest`: every Compose and reminder test passes on the emulator
-- [x] `scripts/verify-android.sh`: 105 of 105 enforcement checks pass on the emulator
+- [x] `scripts/verify-android.sh`: 106 of 106 enforcement checks pass on the emulator
 - [x] The minified dogfood build installs fresh on the emulator and opens onboarding without a crash
 - [x] The packaged Linux app starts and runs with no errors
 - [ ] CI is green on GitHub for the commit you release, including the Windows job
@@ -14,6 +14,7 @@ Tick each line before publishing. The automated part was last run on 2026-11-18 
 ## 2. Signing key (once, and keep it forever)
 
 The checked-in key is public. Only an APK signed with your own key may be published (CONTRIBUTING.md).
+Every step, with the exact commands, is in [`LAUNCH.md`](LAUNCH.md), along with how to publish and announce.
 
 - [ ] Make the key: `keytool -genkeypair -keystore ~/organiza-release.jks -alias organiza -keyalg RSA -keysize 4096 -validity 10000`
 - [ ] Put the four `organiza.release.*` lines in `~/.gradle/gradle.properties`, never in the repository
