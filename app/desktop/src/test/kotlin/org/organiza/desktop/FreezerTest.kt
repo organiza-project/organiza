@@ -8,6 +8,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 
 class FreezerTest {
     private val record: Path = Files.createTempDirectory("organiza").resolve("frozen")
@@ -21,7 +22,7 @@ class FreezerTest {
         child.destroy()
     }
 
-    // The third field of /proc/<pid>/stat: T when stopped, S while sleeping.
+    // The third field of /proc/<pid>/stat: T when stopped. Once continued it is S, or briefly R on a busy machine.
     private fun state(): Char = Files.readString(Path.of("/proc/$pid/stat")).substringAfterLast(')').trim().first()
 
     @Test
@@ -31,7 +32,7 @@ class FreezerTest {
         assertEquals('T', state())
         assertEquals(listOf("$pid $started"), Files.readAllLines(record))
         freezer.thawAll()
-        assertEquals('S', state())
+        assertNotEquals('T', state(), "the process is still stopped")
         assertFalse(record.exists())
     }
 
@@ -40,7 +41,7 @@ class FreezerTest {
         ProcessBuilder("kill", "-STOP", pid.toString()).start().waitFor()
         record.writeText("$pid $started\n")
         Freezer(record).recover()
-        assertEquals('S', state())
+        assertNotEquals('T', state(), "the process is still stopped")
         assertFalse(record.exists())
     }
 
