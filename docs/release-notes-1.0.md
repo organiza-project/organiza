@@ -29,7 +29,7 @@ Android: with [Obtainium](https://github.com/ImranR98/Obtainium), add
 `https://github.com/organiza-project/organiza` to get updates. If Play Protect warns, see
 [TROUBLESHOOTING.md](https://github.com/organiza-project/organiza/blob/main/TROUBLESHOOTING.md).
 
-APK signing certificate SHA-256: `PASTE-FROM-APKSIGNER`
+APK signing certificate SHA-256: `0643f62e997da16253d011ea9766ae87577f2c579c878b2ee9c43177f3c7b9f7`
 
 Checksums are in `SHA256SUMS`.
 

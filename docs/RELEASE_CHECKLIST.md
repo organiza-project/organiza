@@ -9,15 +9,15 @@ Tick each line before publishing. The automated part was last run on 2026-11-18 
 - [x] `scripts/verify-android.sh`: 106 of 106 enforcement checks pass on the emulator
 - [x] The minified dogfood build installs fresh on the emulator and opens onboarding without a crash
 - [x] The packaged Linux app starts and runs with no errors
-- [ ] CI is green on GitHub for the commit you release, including the Windows job
+- [x] CI is green on GitHub for the commit you release, including the Windows job
 
 ## 2. Signing key (once, and keep it forever)
 
 The checked-in key is public. Only an APK signed with your own key may be published (CONTRIBUTING.md).
 Every step, with the exact commands, is in [`LAUNCH.md`](LAUNCH.md), along with how to publish and announce.
 
-- [ ] Make the key: `keytool -genkeypair -keystore ~/organiza-release.jks -alias organiza -keyalg RSA -keysize 4096 -validity 10000`
-- [ ] Put the four `organiza.release.*` lines in `~/.gradle/gradle.properties`, never in the repository
+- [x] Make the key: `keytool -genkeypair -keystore ~/organiza-release.jks -alias organiza -keyalg RSA -keysize 4096 -validity 10000`
+- [x] Put the four `organiza.release.*` lines in `~/.gradle/gradle.properties`, never in the repository
 - [ ] Back up the `.jks` file and its passwords somewhere safe and offline. Losing it means no update can ever reach installed phones again
 
 ## 3. Backend
@@ -28,10 +28,10 @@ Every step, with the exact commands, is in [`LAUNCH.md`](LAUNCH.md), along with 
 
 ## 4. Build the installers
 
-- [ ] Android: `./gradlew :app:android:releaseApk` writes `dist/organiza-release.apk`
-- [ ] Check the signer is yours: `apksigner verify --print-certs dist/organiza-release.apk` must not say `Organiza Dogfood`
-- [ ] Linux: `./gradlew :app:desktop:packageDeb` writes `app/desktop/build/compose/binaries/main/deb/organiza_1.0.0-1_amd64.deb`
-- [ ] Windows: download the `organiza-msi` artifact from the green CI run
+- [x] Android: `./gradlew :app:android:releaseApk` writes `dist/organiza-release.apk`
+- [x] Check the signer is yours: `apksigner verify --print-certs dist/organiza-release.apk` must not say `Organiza Dogfood`
+- [x] Linux: `./gradlew :app:desktop:packageDeb` writes `app/desktop/build/compose/binaries/main/deb/organiza_1.0.0-1_amd64.deb`
+- [x] Windows: download the `organiza-msi` artifact from the green CI run
 - [ ] Write checksums of the three installers into `SHA256SUMS` with `sha256sum`
 
 ## 5. Android, on your own phone
