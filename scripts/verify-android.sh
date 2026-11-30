@@ -137,6 +137,20 @@ open_settings
 check "stopping the session unblocks" "settings" "$(top_app)"
 shell input keyevent KEYCODE_HOME >/dev/null; sleep 1
 
+echo "--- habit pauses (ADR-0043)"
+session remindnow --es name Stretch
+check_eq "habit pauses stay off until turned on" "0" "$(overlays)"
+session nudges --ez on true
+sleep 3
+check_eq "an open habit's reminder pauses the phone" "1" "$(overlays)"
+shell input keyevent KEYCODE_BACK >/dev/null; sleep 1
+check_eq "back does not close the habit pause" "1" "$(overlays)"
+session habitday --es name Stretch --el ago 0 --ez done true
+sleep 2
+check_eq "ticking the habit off closes it" "0" "$(overlays)"
+session nudges --ez on false
+shell input keyevent KEYCODE_HOME >/dev/null; sleep 1
+
 echo "--- block applies to the app already open"
 open_settings
 session start --es packages com.android.settings

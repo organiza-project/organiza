@@ -98,6 +98,14 @@ class DebugSessionReceiver : BroadcastReceiver() {
                 intent.getBooleanExtra("done", true),
             )
             "addhabit" -> app.core.addHabit(intent.getStringExtra("name").orEmpty())
+            // A habit whose reminder is this minute, and the habit pause switch (ADR-0043).
+            "remindnow" -> java.time.LocalTime.now().let { now ->
+                app.core.addHabitPlan(
+                    intent.getStringExtra("name").orEmpty(),
+                    org.organiza.storage.HabitPlan(org.organiza.storage.HabitFrequency.DAILY, 1, now.hour * 60 + now.minute),
+                )
+            }
+            "nudges" -> app.core.nudges.set(intent.getBooleanExtra("on", true))
             "clockdays" -> app.core.clockOffsetForTesting = Duration.ofDays(intent.getLongExtra("days", 0))
             // Today's foreground seconds for one package, as the limits and the hub read them.
             "usage" -> {
