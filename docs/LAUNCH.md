@@ -89,9 +89,20 @@ see fewer warnings, and so does a release that has been out for a few weeks with
 
 ## 5. The reel
 
-`dist/organiza-reel.mp4` (rebuild it from the emulator clips if `dist/` was cleaned): 33 seconds,
-1080x1920, no sound. Add music inside Instagram or TikTok from their licensed library; it is cleared for
-the platform, and trending audio is shown to more people.
+Two videos, both 1080x1920 with no sound, built from emulator clips by the scripts in
+[`scripts/promo/`](../scripts/promo/):
+
+- `dist/organiza-showcase.mp4` walks through every part of the app, one caption at a time. Use it on
+  the README, the releases page and YouTube.
+- `dist/organiza-reel.mp4` is the reel: it opens on doomscrolling and broken Monday promises, then shows
+  the pause, the habits and the streak. Post this one on Instagram, TikTok and Shorts.
+
+```bash
+scripts/promo/record.sh /tmp/clips && python3 scripts/promo/showcase.py /tmp/clips dist/organiza-showcase.mp4 && python3 scripts/promo/hook_reel.py /tmp/clips dist/organiza-reel.mp4
+```
+
+Add music inside Instagram or TikTok from their licensed library; it is cleared for the platform, and
+trending audio is shown to more people.
 
 Caption:
 
