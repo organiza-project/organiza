@@ -131,13 +131,14 @@ internal fun AppIcon(pkg: String, size: androidx.compose.ui.unit.Dp = 36.dp, fal
 
 /** The launcher icon of an installed app, or null while it loads or when there is none. Each is drawn once. */
 @Composable
-internal fun rememberAppIcon(pkg: String): ImageBitmap? {
-    val load = appIconLoader()
-    val icon by produceState(AppIcons.get(pkg), pkg) {
-        if (!AppIcons.has(pkg)) value = withContext(Dispatchers.IO) { load(pkg) }.also { AppIcons.put(pkg, it) }
+fun rememberAppIcon(pkg: String, load: (String) -> ImageBitmap? = appIconLoader()): ImageBitmap? =
+    // Keyed by the app: produceState alone keeps the last app's icon when a row moves to an app drawn before.
+    key(pkg) {
+        val icon by produceState(AppIcons.get(pkg), pkg) {
+            if (!AppIcons.has(pkg)) value = withContext(Dispatchers.IO) { load(pkg) }.also { AppIcons.put(pkg, it) }
+        }
+        icon
     }
-    return icon
-}
 
 /** Draws one app's icon; slow, so it runs off the main thread and only once per app. */
 @Composable
