@@ -35,6 +35,11 @@ class SyncController(private val app: OrganizaCore) {
     @Volatile var backend: Backend = Backend.create(stored(), transport, vault, app.clock)
         private set
 
+    /** Puts a test backend in place, such as two devices sharing a relay in memory. */
+    fun useBackendForTesting(test: Backend) {
+        backend = test
+    }
+
     fun view(): AccountView {
         val config = backend.sync.backend as? BackendConfig.Supabase
         return AccountView(

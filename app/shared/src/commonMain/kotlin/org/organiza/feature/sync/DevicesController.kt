@@ -159,12 +159,16 @@ class DevicesController(private val app: OrganizaCore) {
                 }
             }
             // A device not heard from before needs everything, so the next exchange resends it, in a moment.
+            // Not when this exchange just did: everything was posted before reading, so those devices get it.
             val known = prefs.string(KNOWN)?.split(',')?.filter(String::isNotEmpty)?.toSet().orEmpty()
             if (!known.containsAll(usage.seen)) {
-                prefs.put(mapOf(KNOWN to (known + usage.seen).joinToString(","), RESENT to null))
-                network.schedule(::run, SOON_S, TimeUnit.SECONDS)
+                prefs.put(mapOf(KNOWN to (known + usage.seen).joinToString(",")))
+                if (!resent) {
+                    prefs.put(mapOf(RESENT to null))
+                    network.schedule(::run, SOON_S, TimeUnit.SECONDS)
+                }
             }
-            lastResult = "Last shared at ${java.time.LocalTime.now().toString().take(5)}"
+            lastResult = "Last shared at ${app.clock.now().atZone(ZoneId.systemDefault()).toLocalTime().toString().take(5)}"
             // Kept in the encrypted database, so Metrics can show every device's history (ADR-0031).
             if (received.isNotEmpty()) {
                 app.onStores {
