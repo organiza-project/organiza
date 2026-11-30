@@ -28,8 +28,9 @@ class SchemaV7Test {
     fun `a daily is checked once per day and can be unchecked`() {
         rpg.addTask("t1", RpgKind.DAILY, "Drink water", at)
         rpg.log(RpgReason.DAILY, "t1", today, xp = 10, hp = 0, at)
-        assertFailsWith<Exception> { rpg.log(RpgReason.DAILY, "t1", today, xp = 10, hp = 0, at) }
+        rpg.log(RpgReason.DAILY, "t1", today, xp = 10, hp = 0, at)
         assertEquals(mapOf("t1" to setOf(today)), rpg.dailyChecks())
+        assertEquals(listOf(10 to 0), rpg.entries())
         rpg.uncheck("t1", today)
         assertEquals(emptyMap(), rpg.dailyChecks())
     }

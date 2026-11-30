@@ -62,6 +62,7 @@ import org.organiza.storage.HabitKind
 import org.organiza.storage.HabitPlan
 import org.organiza.storage.HabitStore
 import org.organiza.storage.RpgStore
+import org.organiza.storage.SyncStore
 import org.organiza.storage.SettingsStore
 import org.organiza.storage.UsageLimitStore
 import org.organiza.storage.InterventionChoice
@@ -227,6 +228,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
         val aiFacts = AiFacts(db)
         val habits = HabitStore(db)
         val rpg = RpgStore(db)
+        val sync = SyncStore(db)
         val voice = VoiceExecutor(db, clock, scheduler)
         val rules = RuleStore(db)
         val notes = NoteStore(db)
@@ -259,6 +261,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
     }
 
     fun addHabitPlan(name: String, plan: HabitPlan) = onStorageThread {
+        devices.soon()
         val active = storage ?: return@onStorageThread notSaved()
         val clean = name.trim()
         if (clean.isEmpty()) return@onStorageThread
@@ -323,6 +326,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
     }
 
     fun logMinutes(habitId: String, minutes: Int) = onStorageThread {
+        devices.soon()
         val active = storage ?: return@onStorageThread notSaved()
         if (minutes !in 1..MAX_LOG_MINUTES) return@onStorageThread
         val today = clock.now().atZone(ZoneId.systemDefault()).toLocalDate()
@@ -390,6 +394,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
     }
 
     fun markHabitDone(name: String) = onStorageThread {
+        devices.soon()
         val voice = storage?.voice ?: return@onStorageThread notSaved()
         val today = clock.now().atZone(ZoneId.systemDefault()).toLocalDate()
         statusMessage = when (voice.apply(VoiceCommand.MarkHabit(name.trim(), today, true))) {
@@ -722,6 +727,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
     }
 
     fun markHabit(name: String, done: Boolean) = onStorageThread {
+        devices.soon()
         val voice = storage?.voice ?: return@onStorageThread notSaved()
         val today = clock.now().atZone(ZoneId.systemDefault()).toLocalDate()
         voice.apply(VoiceCommand.MarkHabit(name, today, done))

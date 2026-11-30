@@ -119,7 +119,7 @@ private fun DevicesBlock(account: AccountView, actions: Actions) {
         return
     }
     Txt(
-        "Daily limits can count your time on your other devices. Each one seals today's minutes per app so only your devices can open them; the backend sees padded ciphertext.",
+        "Your habits, dailies, to-dos and XP match on every device, and daily limits count your time on all of them. Each device seals what it sends so only your devices can open it; the backend sees padded ciphertext.",
         Type.small,
         colors.muted,
     )
@@ -145,7 +145,7 @@ fun AccountPanel(account: AccountView, actions: Actions) {
         PanelHeader("Account") { Txt(account.url.removePrefix("https://"), Type.small, colors.muted, maxLines = 1) }
         if (account.signedInAs != null) {
             KeyValue("Signed in as", account.signedInAs)
-            Txt("Usage shared between your devices goes through this account, sealed so the backend cannot read it.", Type.small, colors.muted)
+            Txt("Habits and usage shared between your devices go through this account, sealed so the backend cannot read them.", Type.small, colors.muted)
             Spacer(Modifier.height(8.dp))
             Action("Sign out", ButtonKind.SECONDARY, enabled = !account.busy) { actions.signOut() }
             Rule()

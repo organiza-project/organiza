@@ -13,6 +13,8 @@ import org.organiza.domain.PackageName
 import org.organiza.sync.AuthState
 import org.organiza.sync.DeviceLink
 import org.organiza.sync.DeviceUsage
+import org.organiza.sync.SharedChange
+import org.organiza.storage.SyncChange
 
 /**
  * Today's minutes from this person's other devices, so a daily limit counts every device (ADR-0028).
@@ -37,10 +39,18 @@ class DevicesController(private val app: OrganizaCore) {
     /** The exchange for the current relay and link, under a key naming both. */
     @Volatile private var exchange: Pair<String, DeviceUsage>? = null
 
-    // shortcut: a report every 20 minutes keeps up to six devices inside the relay's 500 messages a day,
-    // so another device's minutes can be 20 minutes behind; shorten it if limits feel late.
+    // Reading the relay costs no messages, so it happens every two minutes; usage goes out every 20, which keeps
+    // a device inside the relay's 500 messages a day. Habit changes go out a few seconds after they are made.
     fun start() {
         network.scheduleWithFixedDelay(::run, FIRST_S, INTERVAL_S, TimeUnit.SECONDS)
+    }
+
+    @Volatile private var pending: java.util.concurrent.ScheduledFuture<*>? = null
+
+    /** Shares a habit or task change in a few seconds; several in a row go out together. */
+    fun soon() {
+        if (!linked || pending?.isDone == false) return
+        pending = network.schedule(::run, SOON_S, TimeUnit.SECONDS)
     }
 
     val linked: Boolean get() = link() != null
@@ -53,9 +63,10 @@ class DevicesController(private val app: OrganizaCore) {
         secrets.put(SECRET, link.code.toByteArray())
         current = link
         loaded = true
-        prefs.put(mapOf(CURSOR to null, POSTED to null))
+        // Everything goes out once to the devices behind this code.
+        prefs.put(mapOf(CURSOR to null, POSTED to null, USAGE_AT to null, RESENT to null))
         exchange = null
-        app.showMessage(if (code.isBlank()) "Usage sharing is on. Copy the code to your other devices" else "This device now shares usage with your others")
+        app.showMessage(if (code.isBlank()) "Sharing is on. Copy the code to your other devices" else "This device now shares habits and usage with your others")
         network.execute(::run)
     }
 
@@ -65,7 +76,7 @@ class DevicesController(private val app: OrganizaCore) {
         loaded = true
         prefs.put(mapOf(CURSOR to null))
         exchange = null
-        app.showMessage("This device no longer shares usage")
+        app.showMessage("This device no longer shares habits and usage")
     }
 
     /** Today's time in [pkg], by its name, on the other devices; zero when none share. */
@@ -99,24 +110,60 @@ class DevicesController(private val app: OrganizaCore) {
         val key = backend.sync.backend.toString() + link.mailboxId
         val usage = exchange?.takeIf { it.first == key }?.second
             ?: DeviceUsage(link, deviceId, relay, prefs.string(CURSOR)?.toLongOrNull() ?: 0).also { exchange = key to it }
-        // Usage is read where storage lives, then sent from here.
+        val now = app.clock.now().toEpochMilli()
+        val usageDue = now - (prefs.string(USAGE_AT)?.toLongOrNull() ?: 0) >= USAGE_MS
+        // Everything again after linking, when a device appears, and weekly, for a device away longer than the
+        // relay keeps messages (ADR-0042). Each row keeps its own time, so a resend never undoes a newer change.
+        val resend = now - (prefs.string(RESENT)?.toLongOrNull() ?: 0) >= RESEND_MS
+        // Usage and habits are read where storage lives, then sent from here.
         app.onStores { stores ->
             val today = today()
             // Right after linking, two weeks of history go out once; later, every day since the last post,
             // so days spent offline are filled in too, the last one with its final count.
-            val days = DeviceUsage.daysToPost(prefs.string(POSTED)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, today)
-            val saved = stores.deviceUsage.between(days.last(), today, mine = true)
-            val reports = days.associateWith { app.usageReport.mine(it, today, ZoneId.systemDefault(), saved) }.filterValues { it.isNotEmpty() }
-            network.execute { trade(usage, today, reports, stores) }
+            val reports = if (!usageDue) emptyMap() else {
+                val days = DeviceUsage.daysToPost(prefs.string(POSTED)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, today)
+                val saved = stores.deviceUsage.between(days.last(), today, mine = true)
+                days.associateWith { app.usageReport.mine(it, today, ZoneId.systemDefault(), saved) }.filterValues { it.isNotEmpty() }
+            }
+            val changes = stores.sync.changes(now, everything = resend)
+            network.execute { trade(usage, today, reports.takeIf { usageDue }, changes, resend, stores) }
         }
     }
 
-    private fun trade(usage: DeviceUsage, today: LocalDate, reports: Map<LocalDate, List<DeviceAppMinutes>>, stores: OrganizaCore.Storage) {
+    private fun trade(
+        usage: DeviceUsage,
+        today: LocalDate,
+        reports: Map<LocalDate, List<DeviceAppMinutes>>?,
+        changes: List<SyncChange>,
+        resent: Boolean,
+        stores: OrganizaCore.Storage,
+    ) {
         try {
-            reports.forEach { (day, apps) -> usage.post(day, apps.associate { it.app to it.minutes }, apps.associate { it.app to it.category }) }
-            prefs.put(mapOf(POSTED to today.toString()))
+            if (reports != null) {
+                reports.forEach { (day, apps) -> usage.post(day, apps.associate { it.app to it.minutes }, apps.associate { it.app to it.category }) }
+                prefs.put(mapOf(POSTED to today.toString(), USAGE_AT to app.clock.now().toEpochMilli().toString()))
+            }
+            if (changes.isNotEmpty()) {
+                usage.share(changes.map { SharedChange(it.key, it.at, it.fields) })
+                app.onStores { stores.sync.sent(changes) }
+            }
+            if (resent) prefs.put(mapOf(RESENT to app.clock.now().toEpochMilli().toString()))
             val received = usage.pull()
             prefs.put(mapOf(CURSOR to usage.cursor.toString()))
+            val arrived = usage.takeChanges()
+            if (arrived.isNotEmpty()) {
+                app.onStores {
+                    stores.sync.apply(arrived.map { SyncChange(it.key, it.at, it.fields) })
+                    app.rescheduleReminders()
+                    app.requestUiRefresh()
+                }
+            }
+            // A device not heard from before needs everything, so the next exchange resends it, in a moment.
+            val known = prefs.string(KNOWN)?.split(',')?.filter(String::isNotEmpty)?.toSet().orEmpty()
+            if (!known.containsAll(usage.seen)) {
+                prefs.put(mapOf(KNOWN to (known + usage.seen).joinToString(","), RESENT to null))
+                network.schedule(::run, SOON_S, TimeUnit.SECONDS)
+            }
             lastResult = "Last shared at ${java.time.LocalTime.now().toString().take(5)}"
             // Kept in the encrypted database, so Metrics can show every device's history (ADR-0031).
             if (received.isNotEmpty()) {
@@ -130,10 +177,10 @@ class DevicesController(private val app: OrganizaCore) {
             app.requestUiRefresh()
         } catch (failure: IOException) {
             app.platform.log("device usage exchange failed: ${failure.javaClass.simpleName}")
-            fail("The backend could not be reached. Usage is kept and shared on the next try")
+            fail("The backend could not be reached. Nothing is lost; it is shared on the next try")
         } catch (failure: RuntimeException) {
             app.platform.log("device usage exchange failed: ${failure.javaClass.simpleName}")
-            fail("Sharing usage failed. Usage is kept and shared on the next try")
+            fail("Sharing failed. Nothing is lost; it is shared on the next try")
         }
     }
 
@@ -163,7 +210,13 @@ class DevicesController(private val app: OrganizaCore) {
         const val POSTED = "posted"
         const val OTHER = "Other"
         const val SECRET = "devices-secret"
+        const val KNOWN = "known"
+        const val USAGE_AT = "usage_at"
+        const val RESENT = "resent"
         const val FIRST_S = 30L
-        const val INTERVAL_S = 20 * 60L
+        const val SOON_S = 3L
+        const val INTERVAL_S = 2 * 60L
+        const val USAGE_MS = 20 * 60 * 1000L
+        const val RESEND_MS = 7 * 24 * 60 * 60 * 1000L
     }
 }

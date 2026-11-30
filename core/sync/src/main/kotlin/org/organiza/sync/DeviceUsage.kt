@@ -4,9 +4,13 @@ import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.util.Base64
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -31,15 +35,76 @@ public class DeviceLink private constructor(private val secret: ByteArray) {
         var json = encode(report, entries)
         // The relay takes at most 8 KB; the least used apps are left out first.
         while (json.size > MAX_PLAIN && entries.isNotEmpty()) json = encode(report, entries.also { it.removeAt(it.lastIndex) })
-        val padded = json + ByteArray((BLOCK - json.size % BLOCK) % BLOCK) { ' '.code.toByte() }
-        return RelayCrypto.seal(key, padded, associated)
+        return sealPadded(json)
     }
 
-    /** Null for anything damaged, from another link, or not a report. */
-    internal fun open(data: ByteArray): DeviceReport? {
+    private fun sealPadded(json: ByteArray): ByteArray =
+        RelayCrypto.seal(key, json + ByteArray((BLOCK - json.size % BLOCK) % BLOCK) { ' '.code.toByte() }, associated)
+
+    private fun encode(device: String, changes: List<SharedChange>): ByteArray = buildJsonObject {
+        put("type", CHANGES)
+        put("device", device)
+        put(
+            "changes",
+            JsonArray(
+                changes.map { change ->
+                    JsonArray(listOf(JsonPrimitive(change.key), JsonPrimitive(change.at), change.fields?.let { fields -> JsonArray(fields.map(::JsonPrimitive)) } ?: JsonNull))
+                },
+            ),
+        )
+    }.toString().toByteArray()
+
+    /** Changes to habits and tasks (ADR-0042), in as many sealed messages as they need, each padded like a report. */
+    internal fun seal(device: String, changes: List<SharedChange>): List<ByteArray> {
+        val messages = mutableListOf<ByteArray>()
+        var batch = mutableListOf<SharedChange>()
+        for (change in changes) {
+            if (batch.isNotEmpty() && encode(device, batch + change).size > MAX_PLAIN) {
+                messages += sealPadded(encode(device, batch))
+                batch = mutableListOf()
+            }
+            batch += change
+        }
+        if (batch.isNotEmpty()) messages += sealPadded(encode(device, batch))
+        return messages
+    }
+
+    /** Null for anything damaged, from another link, or of a kind this version does not know. */
+    internal fun openAny(data: ByteArray): Sealed? {
         val plain = RelayCrypto.open(key, data, associated) ?: return null
         return try {
             val root = Json.parseToJsonElement(plain.decodeToString()) as JsonObject
+            if ((root["type"] as? JsonPrimitive)?.content == CHANGES) {
+                Sealed.Changes(
+                    (root["device"] as JsonPrimitive).content,
+                    (root["changes"] as JsonArray).map { item ->
+                        val (key, at, fields) = item as JsonArray
+                        SharedChange(
+                            (key as JsonPrimitive).content,
+                            (at as JsonPrimitive).long,
+                            (fields as? JsonArray)?.map { (it as JsonPrimitive).contentOrNull },
+                        )
+                    },
+                )
+            } else {
+                open(root)
+            }
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: ClassCastException) {
+            null
+        } catch (_: NullPointerException) {
+            null
+        } catch (_: IndexOutOfBoundsException) {
+            null
+        }
+    }
+
+    /** Null for anything damaged, from another link, or not a report. */
+    internal fun open(data: ByteArray): DeviceReport? = openAny(data) as? DeviceReport
+
+    private fun open(root: JsonObject): DeviceReport? {
+        return try {
             DeviceReport(
                 (root["device"] as JsonPrimitive).content,
                 LocalDate.parse((root["day"] as JsonPrimitive).content),
@@ -70,6 +135,7 @@ public class DeviceLink private constructor(private val secret: ByteArray) {
         private const val KEY_BYTES = 32
         private const val BLOCK = 1024
         private const val MAX_PLAIN = 7 * BLOCK
+        private const val CHANGES = "changes"
 
         public fun create(): DeviceLink = DeviceLink(RelayCrypto.randomBytes(KEY_BYTES))
 
@@ -86,13 +152,25 @@ public class DeviceLink private constructor(private val secret: ByteArray) {
     }
 }
 
+/** What a sealed message holds: a day's usage, or changes to habits and tasks. */
+public sealed interface Sealed {
+    /** A batch of [SharedChange]s from [device]. */
+    public data class Changes(val device: String, val changes: List<SharedChange>) : Sealed
+}
+
 /** One device's minutes per app for one day, apps named in lower case so every OS agrees. */
 public data class DeviceReport(
     val device: String,
     val day: LocalDate,
     val minutes: Map<String, Long>,
     val categories: Map<String, String> = emptyMap(),
-)
+) : Sealed
+
+/**
+ * One synced row of habits, dailies, to-dos or the XP log, as of [at] in epoch ms (ADR-0042): its
+ * values in a fixed order, or null when it was deleted. Storage gives it meaning; here it is sealed.
+ */
+public data class SharedChange(val key: String, val at: Long, val fields: List<String?>?)
 
 /**
  * The exchange through a relay (ADR-0028): this device posts its day, and keeps the latest day of
@@ -118,9 +196,26 @@ public class DeviceUsage(
         relay.append(link.mailboxId, link.seal(report))
     }
 
+    /** Sends [changes] to the other devices. Throws [java.io.IOException] when the relay cannot be reached. */
+    @Synchronized
+    public fun share(changes: List<SharedChange>) {
+        link.seal(self, changes).forEach { relay.append(link.mailboxId, it) }
+    }
+
+    /** Changes from the other devices that arrived since the last call, oldest first. */
+    @Synchronized
+    public fun takeChanges(): List<SharedChange> = arrived.toList().also { arrived.clear() }
+
+    private val arrived = mutableListOf<SharedChange>()
+
+    /** Every other device heard from since this exchange started. */
+    public val seen: Set<String> get() = synchronized(this) { heard.toSet() }
+
+    private val heard = mutableSetOf<String>()
+
     /**
-     * Reads every report after [cursor], and returns the other devices' reports that arrived, oldest first.
-     * Throws [java.io.IOException] when the relay cannot be reached.
+     * Reads every message after [cursor], and returns the other devices' reports that arrived, oldest first;
+     * their changes wait in [takeChanges]. Throws [java.io.IOException] when the relay cannot be reached.
      */
     @Synchronized
     public fun pull(): List<DeviceReport> {
@@ -130,7 +225,13 @@ public class DeviceUsage(
             if (messages.isEmpty()) return received
             for (message in messages) {
                 cursor = maxOf(cursor, message.cursor)
-                val report = link.open(message.data)?.takeIf { it.device != self } ?: continue
+                val sealed = link.openAny(message.data) ?: continue
+                if (sealed is Sealed.Changes) {
+                    if (sealed.device != self) arrived += sealed.changes.also { heard += sealed.device }
+                    continue
+                }
+                val report = (sealed as DeviceReport).takeIf { it.device != self } ?: continue
+                heard += report.device
                 // Messages come in the order they were sent, so each replaces the last of its device and day.
                 latest[report.device to report.day] = report
                 received += report

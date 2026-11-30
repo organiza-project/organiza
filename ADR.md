@@ -1568,3 +1568,47 @@ On a wide window some pages filled the width and others did not, and Profile's c
 
 ### Consequences
 Profile's panels alternate between the columns by height rather than by topic.
+
+## ADR-0042: Habits, dailies, to-dos and XP sync between linked devices, sealed
+
+### Status
+Accepted, 2026-11-30. Amends ADR-0028 and the privacy rule that only usage reports leave a device;
+the person asked for habits to sync, and chose habits, dailies, to-dos and the XP log over habits alone.
+
+### Context
+With a phone and a laptop linked, a habit checked on one stayed open on the other, and level and
+health differed per device. The relay already carries sealed usage reports between linked devices,
+but forgets messages after fifteen days (ADR-0034), and a device may join long after the first.
+
+### Decision
+- **What syncs:** the rows of `habit`, `habit_log`, `habit_minutes`, `rpg_task` and `rpg_event`, as
+  changes: a key naming the table and row, the time of the change, and the row's values, or none
+  for a deletion. Nothing else: no usage, notes, events, sessions or interventions.
+- **Transport:** the same link, mailbox and AES-GCM key as usage reports. A `changes` message holds
+  as many changes as fit in 7 KB and is padded to whole kilobytes like a report, so the relay sees
+  the same shapes. Versions before this one read it as a damaged report and skip it.
+- **Merging:** the later change to a row wins, the larger hash on a tie, so every device ends the
+  same. `sync_record` keeps, per row, the hash and time last sent or received; a change goes out
+  once and is never echoed back. A check-in whose habit has not arrived waits, unremembered.
+- **XP events** gain a `uid`. Events two devices could both log share it, so they count once: a
+  daily's check (`daily:<task>:<day>`), a finished to-do, a missed daily (`missed:<day>:<n>`) and a
+  faint. A habit's plus or minus and a broken block are this device's own, with a random uid.
+  Events apply in time order, so health comes out the same everywhere.
+- **Timing:** a device reads the relay every two minutes, which costs no messages, and sends habit
+  changes three seconds after they are made. Usage still goes out every 20 minutes.
+- **Catching up:** after linking, when a device is heard from for the first time, and weekly, a
+  device sends every row with the time it last changed, deletions included, so a new device or one
+  away longer than the relay keeps messages catches up without undoing a newer change.
+
+### Consequences
+Habits and the hero match on every linked device within a few minutes. Titles of habits and tasks
+now leave the device, sealed: anyone holding the device code can read them, as with usage. Minutes
+logged by hand on two devices before they meet keep the later total, not the sum. A missed daily
+may be charged twice when two devices settle a day before either has the other's check.
+
+### Alternatives Considered
+- A full snapshot every exchange: simple, but the XP log outgrows the relay's 8 KB message.
+- Database triggers that record changes: no store changes, but SQL time cannot come from the
+  `Clock` port, and applying another device's change would trigger an echo.
+- Summing hand-logged minutes as a counter: needs a log per device; the totals are small enough
+  that last-wins is acceptable for now.

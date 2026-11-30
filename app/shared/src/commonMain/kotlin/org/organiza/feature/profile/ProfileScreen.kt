@@ -104,7 +104,7 @@ fun ProfileScreen(ui: UiSnapshot, actions: Actions) {
                 "Supabase cloud sync",
                 when {
                     account.signedInAs != null -> "Signed in as ${account.signedInAs}"
-                    account.kind != null -> "On. Sign in below to share usage across your devices"
+                    account.kind != null -> "On. Sign in below to share habits and usage across your devices"
                     else -> "Off. Everything stays on this device"
                 },
                 account.kind != null,

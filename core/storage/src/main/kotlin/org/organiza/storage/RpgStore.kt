@@ -2,6 +2,7 @@ package org.organiza.storage
 
 import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
 
 public enum class RpgKind { HABIT, DAILY, TODO }
 
@@ -37,10 +38,14 @@ public class RpgStore(private val db: Database) {
         db.execute("DELETE FROM rpg_task WHERE id = ?", listOf(id))
     }
 
-    public fun log(reason: RpgReason, taskId: String?, day: LocalDate, xp: Int, hp: Int, at: Instant) {
+    /**
+     * [uid] names the event on every device (ADR-0042): one that two devices could both log, such as a
+     * daily's check, gets the same uid on both, so it counts once after sync. Otherwise it is random.
+     */
+    public fun log(reason: RpgReason, taskId: String?, day: LocalDate, xp: Int, hp: Int, at: Instant, uid: String = UUID.randomUUID().toString()) {
         db.execute(
-            "INSERT INTO rpg_event (task_id, reason, local_date, xp, hp, at_ms) VALUES (?, ?, ?, ?, ?, ?)",
-            listOf(taskId, reason.name.lowercase(), day.toString(), xp.toLong(), hp.toLong(), at.toEpochMilli()),
+            "INSERT OR IGNORE INTO rpg_event (task_id, reason, local_date, xp, hp, at_ms, uid) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            listOf(taskId, reason.name.lowercase(), day.toString(), xp.toLong(), hp.toLong(), at.toEpochMilli(), uid),
         )
     }
 
@@ -56,5 +61,6 @@ public class RpgStore(private val db: Database) {
 
     /** Every XP and HP change, oldest first, as (xp, hp). */
     public fun entries(): List<Pair<Int, Int>> =
-        db.query("SELECT xp, hp FROM rpg_event ORDER BY id") { row -> (row.long(0) ?: 0).toInt() to (row.long(1) ?: 0).toInt() }
+        // By time, so synced devices apply events in the same order; then in the order they were logged here.
+        db.query("SELECT xp, hp FROM rpg_event ORDER BY at_ms, id") { row -> (row.long(0) ?: 0).toInt() to (row.long(1) ?: 0).toInt() }
 }

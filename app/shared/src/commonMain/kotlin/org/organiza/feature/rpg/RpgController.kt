@@ -29,14 +29,14 @@ class RpgController(private val app: OrganizaCore) {
 
     fun daily(id: String, done: Boolean) = edit { stores, today ->
         val checked = today in stores.rpg.dailyChecks()[id].orEmpty()
-        if (done && !checked) log(stores, RpgReason.DAILY, id, today, Rpg.DAILY)
+        if (done && !checked) log(stores, RpgReason.DAILY, id, today, Rpg.DAILY, "daily:$id:$today")
         if (!done && checked) stores.rpg.uncheck(id, today)
     }
 
     fun complete(id: String) = edit { stores, today ->
         if (stores.rpg.tasks().any { it.id == id && it.kind == RpgKind.TODO && it.doneAt == null }) {
             stores.rpg.complete(id, app.clock.now())
-            log(stores, RpgReason.TODO, id, today, Rpg.TODO)
+            log(stores, RpgReason.TODO, id, today, Rpg.TODO, "todo:$id")
         }
     }
 
@@ -59,15 +59,20 @@ class RpgController(private val app: OrganizaCore) {
                 .filter { it.choice == InterventionChoice.OVERRODE && it.sessionId != null }
                 .groupingBy { it.at.atZone(zone).toLocalDate() }
                 .eachCount()
-            Rpg.missed(from, today, dailies, broken).forEach { (day, entry) ->
-                val reason = if (entry == Rpg.MISSED_DAILY) RpgReason.MISSED_DAILY else RpgReason.BROKE_BLOCK
-                log(stores, reason, null, day, entry)
+            Rpg.missed(from, today, dailies, broken).groupBy { it.first }.forEach { (day, entries) ->
+                entries.forEachIndexed { index, (_, entry) ->
+                    // Every device charges the same missed dailies, so they share ids and count once after sync;
+                    // a broken block is this device's own override, so its id is new.
+                    if (entry == Rpg.MISSED_DAILY) log(stores, RpgReason.MISSED_DAILY, null, day, entry, "missed:$day:$index")
+                    else log(stores, RpgReason.BROKE_BLOCK, null, day, entry)
+                }
             }
         }
         if (settled == null || settled < today.minusDays(1)) stores.settings.setText(Setting.RPG_SETTLED, today.minusDays(1).toString())
         val entries = entries(stores)
         if (Rpg.hero(baseXp, entries).hp == 0) {
-            log(stores, RpgReason.FAINTED, null, today, Rpg.faint(baseXp + entries.sumOf { it.xp }))
+            val total = baseXp + entries.sumOf { it.xp }
+            log(stores, RpgReason.FAINTED, null, today, Rpg.faint(total), "faint:$today:$total")
             app.showMessage("You fainted. Health is full again, but you dropped a level")
         }
     }
@@ -88,11 +93,12 @@ class RpgController(private val app: OrganizaCore) {
 
     private fun entries(stores: OrganizaCore.Storage) = stores.rpg.entries().map { (xp, hp) -> RpgEntry(xp, hp) }
 
-    private fun log(stores: OrganizaCore.Storage, reason: RpgReason, id: String?, day: LocalDate, entry: RpgEntry) =
-        stores.rpg.log(reason, id, day, entry.xp, entry.hp, app.clock.now())
+    private fun log(stores: OrganizaCore.Storage, reason: RpgReason, id: String?, day: LocalDate, entry: RpgEntry, uid: String = UUID.randomUUID().toString()) =
+        stores.rpg.log(reason, id, day, entry.xp, entry.hp, app.clock.now(), uid)
 
     private fun edit(work: (OrganizaCore.Storage, LocalDate) -> Unit) = app.onStores { stores ->
         work(stores, app.clock.now().atZone(ZoneId.systemDefault()).toLocalDate())
+        app.devices.soon()
         app.requestUiRefresh()
     }
 
