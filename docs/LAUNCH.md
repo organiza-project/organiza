@@ -56,6 +56,9 @@ Put the APK, the `.deb` and the MSI in `dist/release/`, then:
 cd dist/release && sha256sum * > SHA256SUMS && cd ../..
 ```
 
+For a later release, use its version and its own notes file (`docs/release-notes-1.1.md` for 1.1.0),
+and bump `versionCode`, `versionName`, the desktop `packageVersion` and the site's download links first.
+
 ```bash
 git tag -a v1.0.0 -m "Organiza 1.0.0" && git push origin v1.0.0
 ```

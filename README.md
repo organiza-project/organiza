@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/organiza-project/organiza/actions/workflows/ci.yml"><img src="https://github.com/organiza-project/organiza/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0a0a0a" alt="MIT licence"></a>
-  <a href="https://github.com/organiza-project/organiza/releases"><img src="https://img.shields.io/badge/version-1.0.0-1d5fbf" alt="Version 1.0.0"></a>
+  <a href="https://github.com/organiza-project/organiza/releases"><img src="https://img.shields.io/badge/version-1.1.0-1d5fbf" alt="Version 1.1.0"></a>
   <img src="https://img.shields.io/badge/platforms-Android%20%C2%B7%20Linux%20%C2%B7%20Windows-5f6368" alt="Android, Linux and Windows">
 </p>
 
@@ -30,7 +30,7 @@ wall: a screen that says no until you find the toggle that says yes.
 | | A typical screen-time app | Organiza |
 |---|---|---|
 | **Where your usage lives** | Their servers, under their account | An encrypted database on your device (SQLCipher, AES-256), keyed by the system keystore |
-| **What leaves the device** | Usage, sites, habits, for their analytics | Nothing by default. Opt-in: sealed minutes per app, readable only by your own devices |
+| **What leaves the device** | Usage, sites, habits, for their analytics | Nothing by default. Opt-in: sealed minutes per app and habits, readable only by your own devices |
 | **How a block feels** | A wall, or a button that skips it | The Stoic Pause: a breath, a reason, a phrase typed word by word, then a time limit you choose |
 | **Enforcement** | Often an overlay that is easy to dismiss | OS-level: the Android accessibility service and a local DNS filter; on the desktop the blocked app is frozen behind a full-screen pause |
 | **AI** | Their model, your data | Bring your own Groq key; prompts are scrubbed on the device first |
@@ -49,8 +49,9 @@ anywhere, it cannot be sold, leaked, subpoenaed from a vendor or used to train s
 - **No collector to switch off.** No analytics, crash-reporting or ad SDK is in any module or
   build type; the dependency list is in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 - **Logs stay on the device** and never contain URLs, window titles or which apps you use.
-- **Only sealed reports sync.** Usage leaves a device only as sealed, padded reports that your own
-  linked devices can open, and a test checks the backend sees no app names ([ADR-0028](ADR.md)).
+- **Only sealed reports sync.** Usage and habits leave a device only as sealed, padded messages that
+  your own linked devices can open, and tests check the backend sees no app names or habit titles
+  ([ADR-0028](ADR.md), [ADR-0042](ADR.md)).
 - **AI sees no names.** Prompts pass an on-device sanitizer, use your own key, and describe the
   hours you get distracted rather than the apps.
 - **No account by default.** Every feature but sharing usage between devices and the AI copilot works
@@ -78,6 +79,13 @@ when your mind was clear ([ADR-0005](ADR.md), [ADR-0016](ADR.md)).
   session. Limits can count all your devices: a two hour limit on Discord is two hours across your
   phone, laptop and PC ([ADR-0028](ADR.md)).
 - **Habits as a role-playing game.** Habits, dailies and to-dos earn experience and keep streaks.
+  Reminders change their words each day, come back two hours later while a habit is still open, and
+  watch your streak ([ADR-0043](ADR.md)).
+- **Habit pauses.** Optional, and off unless you choose it: while a habit is still open, the phone
+  pauses at its reminder and twice a day at random until you tick one off, put it off, or skip it
+  after ten seconds ([ADR-0043](ADR.md)).
+- **Every device in step.** Habits, dailies, to-dos and your level sync between your own linked
+  devices, sealed end to end like usage ([ADR-0042](ADR.md)).
 - **Notes.** A journal and reminders, typed or dictated, by day and subject. The AI reads a note
   only when you ask it to organize that one note ([ADR-0030](ADR.md)).
 - **Screen time report.** Where your time went over a day, a week, a month or any range, by category
@@ -97,6 +105,8 @@ when your mind was clear ([ADR-0005](ADR.md), [ADR-0016](ADR.md)).
 | Limits across devices, end-to-end encrypted | ✓ | ✓ | ✓ |
 | Focus sessions, calendar import | ✓ | ✓ | ✓ |
 | Habits, quests and RPG progress | ✓ | ✓ | ✓ |
+| Habits synced between devices, end-to-end encrypted | ✓ | ✓ | ✓ |
+| Habit pauses | ✓ | ✓ | ✓ |
 | Notes with reminders | ✓ | ✓ | ✓ |
 | Screen time by range and category, all devices | ✓ | ✓ | ✓ |
 | Lockout for loosening rules | ✓ | ✓ | ✓ |
@@ -139,7 +149,7 @@ install.
 Ubuntu, Debian and their derivatives, on GNOME, Hyprland, Sway or an X11 desktop.
 
 ```bash
-sudo apt install ./organiza_1.0.0-1_amd64.deb
+sudo apt install ./organiza_1.1.0-1_amd64.deb
 ```
 
 Open Organiza from the app grid and allow usage tracking. On GNOME this installs a small shell
@@ -148,7 +158,7 @@ AppIndicator extension, which Ubuntu includes.
 
 ### Windows (`.msi`)
 
-Windows 11. Run `Organiza-1.0.0.msi`; it installs for your user only, so no administrator is
+Windows 11. Run `Organiza-1.1.0.msi`; it installs for your user only, so no administrator is
 needed. The installer is not code-signed yet, so SmartScreen may ask: choose **More info** >
 **Run anyway**. Allow usage tracking and, if you like, starting at sign-in.
 

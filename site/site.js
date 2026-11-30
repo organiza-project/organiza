@@ -96,11 +96,11 @@ phraseIn.addEventListener("input", () => {
 
 // The download names the file for the chosen platform and links straight to it.
 // Each release renames the .deb and the .msi, so bump RELEASE and FILES with it (RELEASE_CHECKLIST.md).
-const RELEASE = "https://github.com/organiza-project/organiza/releases/download/v1.0.0/";
+const RELEASE = "https://github.com/organiza-project/organiza/releases/download/v1.1.0/";
 const FILES = {
   Android: ["the .apk", "for Android 8 and later.", "organiza-release.apk"],
-  Linux: ["the .deb", "for Ubuntu and Debian.", "organiza_1.0.0-1_amd64.deb"],
-  Windows: ["the .msi", "for Windows 11.", "Organiza-1.0.0.msi"],
+  Linux: ["the .deb", "for Ubuntu and Debian.", "organiza_1.1.0-1_amd64.deb"],
+  Windows: ["the .msi", "for Windows 11.", "Organiza-1.1.0.msi"],
 };
 document.querySelectorAll('.segmented input').forEach((choice) => choice.addEventListener("change", () => {
   const [kind, rest, file] = FILES[choice.value];
