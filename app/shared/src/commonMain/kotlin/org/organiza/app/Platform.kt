@@ -62,6 +62,9 @@ interface Platform {
     /** Puts [widget] on the home screen widgets, where the OS has them (ADR-0039). Main thread. */
     fun showWidgets(widget: org.organiza.presentation.HomeWidget?) = Unit
 
+    /** Shows the habit pause over every app while [shown], where the OS allows it (ADR-0043). Main thread. */
+    fun showNudge(shown: Boolean) = Unit
+
     /** A value that survives reinstalling Organiza on this machine, or null. Only ever used hashed. */
     val machineId: String? get() = null
 

@@ -90,6 +90,11 @@ interface Actions {
     /** The copilot's memory of the person, in their own words (ADR-0033). */
     fun saveAboutMe(text: String)
 
+    // The habit pause (ADR-0043)
+    fun setHabitNudges(on: Boolean) {}
+    fun snoozeNudge() {}
+    fun skipNudge() {}
+
     // The lockout (ADR-0032)
     fun setLockout(on: Boolean)
     fun unlock(typed: String)

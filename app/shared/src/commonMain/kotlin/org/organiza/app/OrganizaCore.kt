@@ -162,6 +162,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
         }
     }
     val usageReport by lazy { UsageController(this) }
+    val nudges by lazy { org.organiza.feature.habits.NudgeController(this) }
     val copilot by lazy { CopilotController(this) }
     val chat by lazy { ChatController(this) }
 
@@ -246,12 +247,16 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
 
     /** Sets every habit reminder again, after a change, a reminder firing or a reboot. */
     /** What reminder [id] should say now, or null to stay quiet (ADR-0039). */
-    fun reminderText(id: String, name: String): String? = ReminderText.of(id, name, uiState.value.widget)
+    fun reminderText(id: String, name: String): String? = ReminderText.of(id, name, uiState.value.widget, clock.now().atZone(ZoneId.systemDefault()).toLocalDate())
 
     fun rescheduleReminders() = onStorageThread {
         val active = storage ?: return@onStorageThread notSaved()
         // A note's reminder has its own time; ids keep it apart from a habit's.
-        val reminders = active.habits.reminders() +
+        val habitReminders = active.habits.reminders()
+        // Each habit's reminder comes back two hours later, and speaks only while the habit is open (ADR-0043).
+        val followUps = habitReminders.filter { it.minute + FOLLOW_UP_MINUTES < MINUTES_IN_DAY }
+            .map { Reminder(ReminderText.AGAIN + it.id, it.name, it.minute + FOLLOW_UP_MINUTES) }
+        val reminders = habitReminders + followUps +
             active.notes.upcoming(clock.now()).map { Reminder(ReminderText.NOTE + it.id, it.body.take(80), 0, it.remindAt) } +
             // Every evening while there are habits; it speaks only if one is still open then (ReminderText).
             listOfNotNull(Reminder(ReminderText.EVENING, "Evening check-in", EVENING_MINUTE).takeIf { active.habits.active().isNotEmpty() }) +
@@ -704,12 +709,14 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
                 ),
             ).let { built ->
                 val next = built.upcoming.firstOrNull()?.let { "${it.label} at ${it.time}" }
-                built.copy(widget = built.home?.let { HomeWidget.build(today, it, built.hub.screenTime ?: "0m", next, HomeWidget.currentStreak(today, history)) })
+                val widget = built.home?.let { HomeWidget.build(today, it, built.hub.screenTime ?: "0m", next, HomeWidget.currentStreak(today, history)) }
+                built.copy(widget = widget, nudge = nudges.check(active, now, zone, widget), habitNudges = nudges.on(active))
             }
         }
         platform.onMain {
             uiState.value = snapshot
             platform.showWidgets(snapshot.widget)
+            platform.showNudge(snapshot.nudge != null)
         }
     }
 
@@ -944,6 +951,8 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
         private const val ABOUT_ME_CHARS = 1000
         private const val STORAGE_RETRY_MS = 30_000L
         private const val MIN_TICK_MS = 500L
+        private const val FOLLOW_UP_MINUTES = 120
+        private const val MINUTES_IN_DAY = 24 * 60
         private const val MAX_TICK_MS = 30_000L
         private const val REQUEST_INTERVAL_MS = 5_000L
         private const val TAMPER_GRACE_MS = 5_000L

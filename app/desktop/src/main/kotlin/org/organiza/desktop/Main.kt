@@ -94,6 +94,21 @@ fun main(args: Array<String>) {
             LaunchedEffect(window) { window.iconImages = Brand.iconImages }
             OrganizaTheme { OrganizaRoot(core.uiState.value, actions, request.value) }
         }
+        core.uiState.value.nudge?.let { nudge ->
+            // The habit pause (ADR-0043), over every window until a habit is done, put off or skipped.
+            Window(
+                onCloseRequest = {},
+                state = rememberWindowState(placement = WindowPlacement.Fullscreen),
+                title = "Organiza habits",
+                icon = Brand.icon,
+                undecorated = true,
+                alwaysOnTop = true,
+                resizable = false,
+            ) {
+                LaunchedEffect(window) { window.iconImages = Brand.iconImages }
+                OrganizaTheme { org.organiza.feature.habits.HabitNudgeScreen(nudge, actions) }
+            }
+        }
         app.pause.value?.let { flow ->
             // The pause covers the screen and stays on top; it closes only through its own choices.
             Window(

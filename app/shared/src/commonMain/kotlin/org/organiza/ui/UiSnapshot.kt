@@ -187,4 +187,7 @@ data class UiSnapshot(
     val blockedApps: List<String> = emptyList(),
     val blockedSites: List<String> = emptyList(),
     val stored: List<Pair<String, String>> = emptyList(),
+    /** The habit pause showing now (ADR-0043), and whether it is turned on. */
+    val nudge: org.organiza.presentation.HabitNudgeView? = null,
+    val habitNudges: Boolean = false,
 )

@@ -35,6 +35,7 @@ class OrganizaAccessibilityService : AccessibilityService() {
     private var engine: BlockEngine? = null
     private var subscription: AutoCloseable? = null
     private var surface: InterventionOverlay? = null
+    private var nudge: NudgeOverlay? = null
     private var lastInspection = 0L
     private var trailingSource: PackageName? = null
     private val trailingInspection = Runnable {
@@ -62,6 +63,10 @@ class OrganizaAccessibilityService : AccessibilityService() {
         release()
         val blockSurface = InterventionOverlay(this, app, ::chosen)
         surface = blockSurface
+        nudge = NudgeOverlay(this, app).also { overlay ->
+            app.nudgeSurface = overlay::show
+            overlay.show(app.core.uiState.value.nudge != null)
+        }
         val launchers = launcherPackages()
         ignored = transientPackages()
         val blockEngine = BlockEngine(
@@ -235,6 +240,9 @@ class OrganizaAccessibilityService : AccessibilityService() {
         subscription = null
         surface?.discard()
         surface = null
+        app.nudgeSurface = null
+        nudge?.close()
+        nudge = null
         engine = null
     }
 

@@ -30,6 +30,8 @@ public enum class Setting(internal val key: String) {
     LOCKOUT("lockout"),
     ABOUT_ME("about_me"),
     CHAT_MEMORY("chat_memory"),
+    HABIT_NUDGES("habit_nudges"),
+    NUDGE_STATE("nudge_state"),
 }
 
 public class SettingsStore(private val db: Database) {

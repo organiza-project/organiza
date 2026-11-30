@@ -154,6 +154,9 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
     private fun label(pkg: String): String = (PackageName.parse(pkg) as? Parsed.Valid)?.value?.let(core::appLabel) ?: pkg
 
     override fun setLockout(on: Boolean) = core.setLockout(on)
+    override fun setHabitNudges(on: Boolean) = core.nudges.set(on)
+    override fun snoozeNudge() = core.nudges.snooze()
+    override fun skipNudge() = core.nudges.skip()
 
     override fun saveAboutMe(text: String) = core.saveAboutMe(text)
 

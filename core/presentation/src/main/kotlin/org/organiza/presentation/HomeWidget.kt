@@ -45,20 +45,43 @@ public data class HomeWidget(
 }
 
 /**
- * What a reminder says, or null when it should stay quiet (ADR-0039): never for a habit already done today,
- * a word about the streak when there is one, and an evening check-in only while something is still open.
+ * What a reminder says, or null when it should stay quiet (ADR-0039, ADR-0043): never for a habit already done
+ * today, words that change daily like a coach's with the streak at stake, a follow-up two hours later while the
+ * habit is still open, and an evening check-in only while something is open.
  */
 public object ReminderText {
     public const val EVENING: String = "evening"
     public const val NOTE: String = "note-"
     public const val EVENT: String = "event-"
 
-    public fun of(id: String, name: String, today: HomeWidget?): String? = when {
+    /** The follow-up of the habit whose id follows. */
+    public const val AGAIN: String = "again-"
+
+    private val STREAK = listOf(
+        "🔥 Your %d-day streak is on the line. Two minutes keeps it alive",
+        "Day %d+1 is waiting for you. Tap Done when it's done",
+        "%d days in a row. Don't let today be the one that breaks it",
+        "Your %d-day streak believes in you. Start small, start now",
+    )
+    private val FRESH = listOf(
+        "Today can be day 1. Start the streak now",
+        "Small step, big streak. Two minutes is enough to start",
+        "Your future self is counting on this one. Earn your XP",
+        "Do it now and watch your level climb",
+    )
+
+    public fun of(id: String, name: String, today: HomeWidget?, day: LocalDate): String? = when {
         id.startsWith(NOTE) -> "A reminder from your notes"
         id.startsWith(EVENT) -> "From your calendar"
         id == EVENING -> today?.takeIf { widget -> widget.habits.any { it.open } }?.nudge
         today?.habits?.any { it.name == name && !it.open } == true -> null
-        today != null && today.streak > 0 -> "Keep your ${today.streak}-day streak going. Mark it done in Organiza"
-        else -> "Time for this habit. Mark it done in Organiza"
+        id.startsWith(AGAIN) -> today?.takeIf { widget -> widget.habits.any { it.name == name } }?.let {
+            if (it.streak > 0) "Still open: $name. Your ${it.streak}-day streak ends at midnight" else "Still open: $name. Five minutes now beats none"
+        }
+        today != null && today.streak > 0 -> pick(STREAK, day).replace("%d+1", "${today.streak + 1}").replace("%d", "${today.streak}")
+        else -> pick(FRESH, day)
     }
+
+    // A different line each day, never the same two days running.
+    private fun pick(lines: List<String>, day: LocalDate) = lines[Math.floorMod(day.toEpochDay(), lines.size.toLong()).toInt()]
 }

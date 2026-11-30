@@ -23,7 +23,9 @@ import org.organiza.storage.Reminder
  * habit's name stays on the phone, and no exact-alarm permission is needed.
  */
 object Reminders {
-    private const val CHANNEL = "habit_reminders"
+    // Heads-up, so a habit reminder is seen (ADR-0043); the first, quieter channel is removed.
+    private const val CHANNEL = "habits"
+    private const val OLD_CHANNEL = "habit_reminders"
     private const val EXTRA_ID = "habit_id"
     private const val EXTRA_NAME = "habit_name"
     private const val WINDOW_MS = 10 * 60 * 1000L
@@ -62,7 +64,8 @@ object Reminders {
     /** Posts reminder [id] saying [text]; a habit's comes with Done and Later. */
     internal fun notify(context: Context, name: String, id: String, text: String) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Habit reminders", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.deleteNotificationChannel(OLD_CHANNEL)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Habit reminders", NotificationManager.IMPORTANCE_HIGH))
         // Its own channel, so the evening check-in can be turned off apart from habit reminders.
         manager.createNotificationChannel(NotificationChannel(EVENING_CHANNEL, "Evening check-in", NotificationManager.IMPORTANCE_DEFAULT))
         val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -137,7 +140,8 @@ class ReminderReceiver : BroadcastReceiver() {
         // The process may have just started for this alarm; wait briefly for today's snapshot, so a habit
         // already done stays quiet and the evening check-in knows what is open.
         val pending = goAsync()
-        core.requestUiRefresh()
+        // A habit pause due at this minute shows now, not at the next tick.
+        core.requestReconcileNow()
         thread(name = "organiza-reminder") {
             try {
                 var waited = 0L
@@ -145,7 +149,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     Thread.sleep(STEP_MS)
                     waited += STEP_MS
                 }
-                ReminderText.of(id, name, core.uiState.value.widget)?.let { Reminders.notify(context, name, id, it) }
+                core.reminderText(id, name)?.let { Reminders.notify(context, name, id, it) }
                 core.rescheduleReminders()
             } finally {
                 pending.finish()

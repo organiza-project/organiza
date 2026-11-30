@@ -1612,3 +1612,38 @@ may be charged twice when two devices settle a day before either has the other's
   `Clock` port, and applying another device's change would trigger an echo.
 - Summing hand-logged minutes as a counter: needs a log per device; the totals are small enough
   that last-wins is acceptable for now.
+
+## ADR-0043: Habit pauses and reminders that coach
+
+### Status
+Accepted, 2026-11-30. Extends ADR-0016, ADR-0018 and ADR-0039; the person asked for the phone to be
+blocked at times or at random to reinforce habits, as an option, and for reminders as persistent and
+playful as a language app's.
+
+### Context
+A reminder is easy to swipe away. People who want a firmer push asked for the same kind of pause
+that guards focus sessions, aimed at their habits, and for notifications that keep coming back.
+
+### Decision
+- **Habit pauses** are off until turned on from Habits. While a habit is still open today, the
+  phone pauses at each open habit's reminder time and twice more at random between 9:00 and 21:00,
+  at least an hour from any other pause. The random minutes come from the day and this device's id,
+  so they stay put all day; a pause up to ten minutes late still shows, once.
+- **The pause** covers the screen (the accessibility overlay on Android, a full-screen window on
+  the desktop, and the app itself) and lists the open habits with Done. It can be put off 15
+  minutes, twice a day, and skipped after a ten-second wait. Back does nothing. It closes by
+  itself when nothing is open. What was shown and snoozed today is kept in `setting`.
+- **Reminders** change their words each day, never the same two days running, with the streak at
+  stake when there is one. Each habit reminder comes back two hours later, saying "Still open",
+  only while the habit is open. Habit reminders use a heads-up channel.
+
+### Consequences
+A pause cannot be dismissed instantly, but it is never a wall: the skip is always ten seconds
+away, in keeping with ADR-0016. Pauses need the accessibility service on Android, as blocking does;
+without it they show when Organiza is opened. The old quieter channel is deleted, so a person who
+silenced it will hear habit reminders again once.
+
+### Alternatives Considered
+- Blocking only the apps in the focus list: a habit is not about one app, and the push should
+  reach someone already doing something else.
+- Pauses that cannot be skipped: against ADR-0016's mindful design, and easy to resent.

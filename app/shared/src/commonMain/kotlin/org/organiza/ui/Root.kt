@@ -59,6 +59,8 @@ fun OrganizaRoot(ui: UiSnapshot, actions: Actions, request: Pair<Route, Long>? =
     // Screens opened on top of a tab (ADR-0018). Back closes the top one.
     val stack = remember { mutableStateListOf<Route>() }
     ui.unlockReason?.let { UnlockDialog(it, actions) }
+    // The habit pause covers the app too (ADR-0043).
+    ui.nudge?.let { return org.organiza.feature.habits.HabitNudgeScreen(it, actions) }
     val open: (Route) -> Unit = { stack.add(it) }
     val back: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
     BackHandler(enabled = stack.isNotEmpty() && !ui.onboarding) { back() }

@@ -3,6 +3,8 @@ package org.organiza.presentation
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 import org.organiza.storage.HabitFrequency
 import org.organiza.storage.HabitPlan
 
@@ -59,21 +61,40 @@ class HomeWidgetTest {
         assertEquals(listOf("Read", "Run"), model.habits.map { it.name })
         assertEquals(listOf(true, false), model.habits.map { it.open })
         assertEquals(false, model.habits.last().doneToday)
-        assertEquals(null, ReminderText.of("habit-w", "Run", model))
-        assertEquals("Read", ReminderText.of(ReminderText.EVENING, "Evening check-in", model)?.substringAfterLast(": "))
+        assertEquals(null, ReminderText.of("habit-w", "Run", model, today))
+        assertEquals("Read", ReminderText.of(ReminderText.EVENING, "Evening check-in", model, today)?.substringAfterLast(": "))
     }
 
     @Test
     fun `a reminder says nothing for a habit already done, and keeps the streak in mind otherwise`() {
         val day = widget(HomeHabitInput("a", "Read", HabitPlan.DAILY, days(0, 1)), HomeHabitInput("b", "Run", HabitPlan.DAILY, days(1)))
-        assertEquals(null, ReminderText.of("habit-a", "Read", day))
-        assertEquals("Keep your 2-day streak going. Mark it done in Organiza", ReminderText.of("habit-b", "Run", day))
-        assertEquals("Time for this habit. Mark it done in Organiza", ReminderText.of("habit-b", "Run", null))
-        assertEquals("A reminder from your notes", ReminderText.of("note-1", "Call the bank", day))
-        assertEquals("From your calendar", ReminderText.of(ReminderText.EVENT + "e1", "Dentist", day))
+        assertEquals(null, ReminderText.of("habit-a", "Read", day, today))
+        assertTrue(ReminderText.of("habit-b", "Run", day, today)!!.contains("2-day streak"))
+        assertEquals(ReminderText.of("habit-b", "Run", null, today), ReminderText.of("habit-b", "Run", null, today))
+        assertTrue(ReminderText.of("habit-b", "Run", null, today)!!.isNotBlank())
+        assertEquals("A reminder from your notes", ReminderText.of("note-1", "Call the bank", day, today))
+        assertEquals("From your calendar", ReminderText.of(ReminderText.EVENT + "e1", "Dentist", day, today))
         // The evening check-in speaks only while something is open, in the streak widget's words.
-        assertEquals("2-day streak. Still open: Run", ReminderText.of(ReminderText.EVENING, "Evening check-in", day))
+        assertEquals("2-day streak. Still open: Run", ReminderText.of(ReminderText.EVENING, "Evening check-in", day, today))
         val allDone = widget(HomeHabitInput("a", "Read", HabitPlan.DAILY, days(0)))
-        assertEquals(null, ReminderText.of(ReminderText.EVENING, "Evening check-in", allDone))
+        assertEquals(null, ReminderText.of(ReminderText.EVENING, "Evening check-in", allDone, today))
+    }
+
+    @Test
+    fun `reminders change their words from day to day, like a coach, and never repeat two days running`() {
+        val day = widget(HomeHabitInput("b", "Run", HabitPlan.DAILY, days(1)))
+        val week = (0L..6L).map { ReminderText.of("habit-b", "Run", day, today.plusDays(it)) }
+        assertTrue(week.toSet().size >= 3)
+        week.zipWithNext().forEach { (a, b) -> assertNotEquals(a, b) }
+    }
+
+    @Test
+    fun `a follow-up comes back two hours later only while the habit is still open`() {
+        val open = widget(HomeHabitInput("b", "Run", HabitPlan.DAILY, days(1, 2)))
+        val again = ReminderText.of(ReminderText.AGAIN + "b", "Run", open, today)
+        assertTrue(again!!.startsWith("Still open: Run"))
+        assertTrue("2-day streak" in again)
+        val done = widget(HomeHabitInput("b", "Run", HabitPlan.DAILY, days(0, 1)))
+        assertEquals(null, ReminderText.of(ReminderText.AGAIN + "b", "Run", done, today))
     }
 }

@@ -71,6 +71,38 @@ class DesktopAppTest {
         child.destroy()
     }
 
+    private fun habitDueNow(name: String) {
+        val now = java.time.LocalTime.now()
+        core.addHabitPlan(name, org.organiza.storage.HabitPlan(org.organiza.storage.HabitFrequency.DAILY, 1, now.hour * 60 + now.minute))
+        eventually("the habit") { core.uiState.value.habits?.rows?.any { it.name == name } == true }
+    }
+
+    @Test
+    fun `habit pauses stay off until turned on, then pause at an open habit's reminder until it is done`() {
+        habitDueNow("Stretch")
+        assertNull(core.uiState.value.nudge)
+        actions.setHabitNudges(true)
+        eventually("the pause") { core.uiState.value.nudge != null }
+        assertEquals(listOf("Stretch"), core.uiState.value.nudge?.habits?.map { it.name })
+        actions.markToday("", "Stretch", true)
+        eventually("the pause to close once nothing is open") { core.uiState.value.nudge == null }
+    }
+
+    @Test
+    fun `a snoozed pause does not come straight back`() {
+        habitDueNow("Read")
+        actions.setHabitNudges(true)
+        eventually("the pause") { core.uiState.value.nudge?.canSnooze == true }
+        actions.snoozeNudge()
+        eventually("the pause to close") { core.uiState.value.nudge == null }
+        core.requestUiRefresh()
+        Thread.sleep(300)
+        assertNull(core.uiState.value.nudge)
+        // Skip waits ten seconds, so a tap straight away changes nothing.
+        actions.setHabitNudges(false)
+        eventually("the setting") { !core.uiState.value.habitNudges }
+    }
+
     private fun eventually(what: String, condition: () -> Boolean) {
         val until = System.nanoTime() + 5_000_000_000
         while (!condition()) {
@@ -323,9 +355,11 @@ class DesktopAppTest {
         assertTrue(day.left > month.right, "the chosen day sits to the right of the month")
         onAllNodes(hasSetTextAction())[0].performTextInput("Dentist")
         onNodeWithText("Add event").performClick()
-        waitUntilExactlyOneExists(hasText("Dentist"), 10_000)
+        // The event's row, not the field that may still hold the typed title.
+        val listed = hasText("Dentist") and !hasSetTextAction()
+        waitUntilExactlyOneExists(listed, 10_000)
         onNodeWithText("Remove").performClick()
-        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Dentist")).fetchSemanticsNodes().isEmpty() }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(listed).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test

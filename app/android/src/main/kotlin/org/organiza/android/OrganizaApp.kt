@@ -50,6 +50,9 @@ class OrganizaApp : Application(), Platform {
 
     @Volatile var vpnRunning = false
 
+    /** The accessibility service's habit pause, while it runs (ADR-0043). Main thread. */
+    var nudgeSurface: ((Boolean) -> Unit)? = null
+
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
     override val device: Device = Device.PHONE
@@ -173,6 +176,10 @@ class OrganizaApp : Application(), Platform {
     override fun scheduleReminders(reminders: List<Reminder>, previous: Set<String>) = Reminders.schedule(this, reminders, previous)
 
     override fun showWidgets(widget: org.organiza.presentation.HomeWidget?) = org.organiza.android.feature.widgets.HomeWidgets.show(this, widget)
+
+    override fun showNudge(shown: Boolean) {
+        nudgeSurface?.invoke(shown)
+    }
 
     /** Hands a meeting to the phone's calendar app, which shows it for saving. Nothing is stored here. */
     override fun openCalendar(event: VoiceCommand.AddEvent): String {

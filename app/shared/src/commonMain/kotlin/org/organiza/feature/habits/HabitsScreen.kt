@@ -49,6 +49,13 @@ fun HabitsScreen(ui: UiSnapshot, actions: Actions, open: (Route) -> Unit) {
         first = {
             QuestsPanel(ui.rpg, actions, open)
             Panel {
+                SwitchRow(
+                    "Habit pauses",
+                    "While a habit is open, the phone pauses at its reminder and twice a day at random until you tick it off",
+                    ui.habitNudges,
+                ) { actions.setHabitNudges(it) }
+            }
+            Panel {
                 PanelHeader("Last 30 days") { Txt("Today", Type.small, colors.data) }
                 if (matrix.rows.isEmpty()) {
                     Txt("Add a habit below, or hold the talk button and say \"add habit read\".", Type.body, colors.muted)

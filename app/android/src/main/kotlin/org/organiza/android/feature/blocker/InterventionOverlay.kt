@@ -121,29 +121,29 @@ class InterventionOverlay(
         windows.addView(frame, params)
         root = frame
     }
+}
 
-    /** Swallows Back, so the intervention closes only through its own choices. */
-    @SuppressLint("ViewConstructor")
-    private class BackBlockingFrame(context: Context) : FrameLayout(context) {
-        override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-            if (event.keyCode == KeyEvent.KEYCODE_BACK) true else super.dispatchKeyEvent(event)
+/** Swallows Back, so the intervention closes only through its own choices. */
+@SuppressLint("ViewConstructor")
+internal class BackBlockingFrame(context: Context) : FrameLayout(context) {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) true else super.dispatchKeyEvent(event)
+}
+
+/** Compose needs a lifecycle and saved state, which a service window does not have. */
+internal class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner {
+    private val registry = LifecycleRegistry(this)
+    private val saved = SavedStateRegistryController.create(this)
+
+    override val lifecycle: Lifecycle get() = registry
+    override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
+
+    init {
+        saved.performRestore(null)
+        registry.currentState = Lifecycle.State.RESUMED
     }
 
-    /** Compose needs a lifecycle and saved state, which a service window does not have. */
-    private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner {
-        private val registry = LifecycleRegistry(this)
-        private val saved = SavedStateRegistryController.create(this)
-
-        override val lifecycle: Lifecycle get() = registry
-        override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
-
-        init {
-            saved.performRestore(null)
-            registry.currentState = Lifecycle.State.RESUMED
-        }
-
-        fun destroy() {
-            registry.currentState = Lifecycle.State.DESTROYED
-        }
+    fun destroy() {
+        registry.currentState = Lifecycle.State.DESTROYED
     }
 }
