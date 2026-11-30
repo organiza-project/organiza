@@ -119,6 +119,47 @@ class SyncStoreTest {
     }
 
     @Test
+    fun `a change that could not be sent keeps the time it was first seen, so it never beats a newer one`() {
+        phone.habits.add("h", "Read", at)
+        send(phone, laptop, 1_000)
+        // On a flight: the phone's change is found at 2 000 but cannot be sent.
+        phone.habits.setPlan("h", HabitPlan(HabitFrequency.DAILY, 1, 9 * 60))
+        phone.sync.changes(2_000)
+        laptop.habits.setPlan("h", HabitPlan(HabitFrequency.DAILY, 1, 10 * 60))
+        val newer = laptop.sync.changes(3_000).also { laptop.sync.sent(it) }
+        // Landed: the phone sends before it reads, at 5 000, but still stamped 2 000, so the laptop's newer change stays.
+        val retry = phone.sync.changes(5_000)
+        assertEquals(listOf(2_000L), retry.map { it.at })
+        phone.sync.sent(retry)
+        laptop.sync.apply(retry)
+        phone.sync.apply(newer)
+        assertEquals(10 * 60, laptop.habits.plan("h")?.reminderMinute)
+        assertEquals(10 * 60, phone.habits.plan("h")?.reminderMinute)
+    }
+
+    @Test
+    fun `nothing is read again while nothing was written`() {
+        val counting = Counting(JdbcDatabase().also { Migrations.migrate(it) })
+        val sync = SyncStore(counting)
+        HabitStore(counting).add("h", "Read", at)
+        assertEquals(1, sync.changes(1_000).size)
+        val reads = counting.reads
+        assertEquals(1, sync.changes(2_000).size)
+        assertEquals(reads, counting.reads)
+        HabitStore(counting).add("g", "Run", at)
+        assertEquals(2, sync.changes(3_000).size)
+        assertTrue(counting.reads > reads)
+    }
+
+    /** Counts the reads of the habit table, to see whether a scan happened. */
+    private class Counting(private val inner: Database) : Database by inner {
+        var reads = 0
+
+        override fun <T> query(sql: String, args: List<Any?>, map: (Row) -> T): List<T> =
+            inner.query(sql, args, map).also { if ("FROM habit " in "$sql ") reads++ }
+    }
+
+    @Test
     fun `a check-in for a habit that never arrived is kept for later, not lost`() {
         phone.habits.add("h", "Read", at)
         phone.habits.mark("h", day, true)

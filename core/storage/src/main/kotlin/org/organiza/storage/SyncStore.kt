@@ -14,26 +14,48 @@ public data class SyncChange(val key: String, val at: Long, val fields: List<Str
  * [apply] takes another device's changes, the later change to a row winning. The sealing is core/sync's.
  */
 public class SyncStore(private val db: Database) {
+    // When each unsent change was first found, so a retry after a failed send keeps that time and never beats
+    // a change another device made meanwhile. In memory: a restart while offline stamps them again.
+    private var firstSeen = mapOf<String, Pair<String?, Long>>()
+
+    // The scan is skipped while nothing was written since the last one; total_changes() counts this
+    // connection's writes, so another device's changes, applied here, count too.
+    private var scannedAt = -1L
+    private var found = emptyList<SyncChange>()
+
     /**
-     * Rows added, edited or deleted since they were last sent or received, stamped [at]. With [everything],
-     * the rest too, each with the time it last changed, so a device that joined late or was away for longer
-     * than the relay keeps messages catches up without undoing anything newer.
+     * Rows added, edited or deleted since they were last sent or received, each stamped with when it was
+     * first found here, [at] at the latest. With [everything], the rest too, each with the time it last
+     * changed, so a device that joined late or was away for longer than the relay keeps messages catches
+     * up without undoing anything newer.
      */
     public fun changes(at: Long, everything: Boolean = false): List<SyncChange> {
+        val writes = db.query("SELECT total_changes()") { it.long(0) ?: 0 }.single()
+        if (!everything && writes == scannedAt) return found
         val current = records()
         val known = db.query("SELECT key, hash, at_ms FROM sync_record") { Triple(it.string(0).orEmpty(), it.string(1), it.long(2) ?: 0) }
             .associate { (key, hash, time) -> key to (hash to time) }
+        val seen = mutableMapOf<String, Pair<String?, Long>>()
+        fun stamp(key: String, hash: String?): Long =
+            (firstSeen[key]?.takeIf { it.first == hash }?.second ?: at).also { seen[key] = hash to it }
         val changed = current.mapNotNull { (key, fields) ->
             val (hash, time) = known[key] ?: (null to 0L)
+            val now = hash(fields)
             when {
-                hash != hash(fields) -> SyncChange(key, at, fields)
+                hash != now -> SyncChange(key, stamp(key, now), fields)
                 everything -> SyncChange(key, time, fields)
                 else -> null
             }
         }
         val deleted = known.filter { (key, record) -> key !in current && (record.first != null || everything) }
-            .map { (key, record) -> SyncChange(key, if (record.first != null) at else record.second, null) }
-        return changed + deleted
+            .map { (key, record) -> SyncChange(key, if (record.first != null) stamp(key, null) else record.second, null) }
+        firstSeen = seen
+        return (changed + deleted).also {
+            if (!everything) {
+                scannedAt = writes
+                found = it
+            }
+        }
     }
 
     /** Remembers [changes] as sent, so they go out once. */
