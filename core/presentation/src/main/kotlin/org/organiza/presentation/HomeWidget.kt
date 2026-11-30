@@ -63,6 +63,10 @@ public object ReminderText {
         "%d days in a row. Don't let today be the one that breaks it",
         "Your %d-day streak believes in you. Start small, start now",
     )
+    private val KEPT = listOf(
+        "%d-day streak, kept today. %s makes it stronger",
+        "You're on a roll: %d days. Add %s to today's wins",
+    )
     private val FRESH = listOf(
         "Today can be day 1. Start the streak now",
         "Small step, big streak. Two minutes is enough to start",
@@ -76,11 +80,15 @@ public object ReminderText {
         id == EVENING -> today?.takeIf { widget -> widget.habits.any { it.open } }?.nudge
         today?.habits?.any { it.name == name && !it.open } == true -> null
         id.startsWith(AGAIN) -> today?.takeIf { widget -> widget.habits.any { it.name == name } }?.let {
-            if (it.streak > 0) "Still open: $name. Your ${it.streak}-day streak ends at midnight" else "Still open: $name. Five minutes now beats none"
+            if (atRisk(it)) "Still open: $name. Your ${it.streak}-day streak ends at midnight" else "Still open: $name. Five minutes now beats none"
         }
-        today != null && today.streak > 0 -> pick(STREAK, day).replace("%d+1", "${today.streak + 1}").replace("%d", "${today.streak}")
+        today != null && atRisk(today) -> pick(STREAK, day).replace("%d+1", "${today.streak + 1}").replace("%d", "${today.streak}")
+        today != null && today.streak > 0 -> pick(KEPT, day).replace("%d", "${today.streak}").replace("%s", name)
         else -> pick(FRESH, day)
     }
+
+    // The streak counts any habit met in a day, so it is at risk only while none is met today.
+    private fun atRisk(today: HomeWidget) = today.streak > 0 && today.habits.none { it.doneToday }
 
     // A different line each day, never the same two days running.
     private fun pick(lines: List<String>, day: LocalDate) = lines[Math.floorMod(day.toEpochDay(), lines.size.toLong()).toInt()]

@@ -97,4 +97,14 @@ class HomeWidgetTest {
         val done = widget(HomeHabitInput("b", "Run", HabitPlan.DAILY, days(0, 1)))
         assertEquals(null, ReminderText.of(ReminderText.AGAIN + "b", "Run", done, today))
     }
+
+    @Test
+    fun `once a habit is done today the streak is kept, and reminders stop saying it is at risk`() {
+        val kept = widget(HomeHabitInput("a", "Read", HabitPlan.DAILY, days(0, 1, 2)), HomeHabitInput("b", "Run", HabitPlan.DAILY, days(1)))
+        val week = (0L..6L).map { ReminderText.of("habit-b", "Run", kept, today.plusDays(it))!! }
+        assertTrue(week.none { "on the line" in it || "breaks it" in it })
+        val again = ReminderText.of(ReminderText.AGAIN + "b", "Run", kept, today)!!
+        assertTrue("midnight" !in again)
+        assertTrue(again.startsWith("Still open: Run"))
+    }
 }
