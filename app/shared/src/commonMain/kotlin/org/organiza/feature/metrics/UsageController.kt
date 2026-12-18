@@ -62,7 +62,28 @@ class UsageController(private val app: OrganizaCore) {
         val days = (0..ChronoUnit.DAYS.between(first, last)).map { first.plusDays(it) }.associateWith { day ->
             (mine(day, today, zone, saved) + remote[day].orEmpty()).map { AppMinutes(it.app, it.category, it.minutes) }
         }
-        return UsageReport.build(days, first, last, today)
+        val report = UsageReport.build(days, first, last, today)
+        val trendDay = if (first == last) last else today
+        return report.copy(hourly = hourlyTrend(trendDay, today, zone))
+    }
+
+    /** Computes hourly cumulative usage from 00:00 to end-of-day (or now for today) for the day trend graph. */
+    private fun hourlyTrend(day: LocalDate, today: LocalDate, zone: ZoneId): List<org.organiza.presentation.HourlyPoint> {
+        val usage = app.platform.usage
+        if (!usage.permitted()) return emptyList()
+        val now = app.clock.now()
+        val dayStart = day.atStartOfDay(zone).toInstant()
+        val limit = if (day == today) minOf(maxOf(now, dayStart), day.plusDays(1).atStartOfDay(zone).toInstant()) else day.plusDays(1).atStartOfDay(zone).toInstant()
+        val maxHour = if (day == today) now.atZone(zone).hour else 23
+        val perHour = (0..maxHour).map { hour ->
+            val from = day.atTime(hour, 0).atZone(zone).toInstant()
+            val to = minOf(from.plusSeconds(3600), limit)
+            if (!to.isAfter(from)) 0L
+            else usage.perApp(from, to)
+                .filterKeys { it.value != app.platform.selfPackage }
+                .values.sumOf { it.toMinutes() }
+        }
+        return UsageReport.buildHourly(perHour)
     }
 
     /**

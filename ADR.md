@@ -1677,3 +1677,29 @@ device's HP/XP, and fainting only dropped one level instead of restarting at lev
 ### Consequences
 Signing into the same account on phone and desktop starts sealed sync immediately. Changing an
 account password requires either signing in again on each device or using a manual device code.
+
+## ADR-0045: Short-form daily time limits, Facebook Reels, narrowed Lockout, and intra-day trend graph
+
+### Status
+Accepted, 2026-12-18. Amends ADR-0018, ADR-0031, and ADR-0032.
+
+### Context
+Instagram Reels and YouTube Shorts only offered all-or-nothing blocking, Facebook Reels lacked
+native blocking and controls, Lockout gated non-setting actions such as calendar edits and device
+unlinking, and the Screen Time metric lacked a start-of-day to end-of-day usage trend curve.
+
+### Decision
+- **Facebook Reels & daily feed limits:** `ContentPolicy` adds Facebook Reels native view IDs and
+  `activeFeed()`. `FeedTimeTracker` tracks per-feed daily minutes in `Setting.FEED_USAGE` against
+  optional budgets in `Setting.FEED_LIMITS` (5–180 min) for Instagram Reels, YouTube Shorts, and
+  Facebook Reels, enforced by `OrganizaAccessibilityService`.
+- **Lockout scope:** Lockout now guards only settings that loosen blocking or usage limits
+  (unblocking an app/site, turning off a short-video blocker, removing/raising an app or feed daily
+  limit, and turning Lockout off).
+- **Intra-day trend graph:** `UsageController` computes hourly cumulative usage (00:00–24:00) from
+  existing local `AppUsage.perApp` windows, drawn as a cumulative trend curve with peak hour in
+  `ScreenTimePanel`.
+
+### Consequences
+Short-form feeds can be budgeted instead of strictly banned, Lockout stays focused on anti-bypass
+settings, and Metrics shows when usage rose through the day without extra telemetry or schema tables.

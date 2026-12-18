@@ -171,7 +171,7 @@ fun LockoutPanel(ui: UiSnapshot, actions: Actions) {
     Panel {
         SwitchRow(
             "Lockout",
-            "Removing or raising a limit, turning a blocker off, or ending a session early asks you to type a short essay " +
+            "Unblocking an app or site, turning off a short-video blocker, or removing/raising a daily limit asks you to type a short essay " +
                 "first, letter by letter, with no pasting. Turning lockout off asks for it too.",
             ui.lockout,
         ) { actions.setLockout(it) }

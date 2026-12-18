@@ -14,7 +14,10 @@ public data class CategoryShare(val category: String, val minutes: Long, val tim
 
 public data class AppShare(val label: String, val category: String, val minutes: Long, val time: String, val fraction: Double)
 
-/** The Metrics usage report, StayFree style: a bar a day over a range, then categories and apps by time. */
+/** One hour in a day's usage trend: [minutes] used in that hour and [cumulative] total from 00:00 through that hour. */
+public data class HourlyPoint(val hour: Int, val minutes: Long, val cumulative: Long)
+
+/** The Metrics usage report, StayFree style: a bar a day over a range, intra-day trend curve, categories and apps. */
 public data class UsageReport(
     val title: String,
     val total: String,
@@ -23,6 +26,8 @@ public data class UsageReport(
     val apps: List<AppShare>,
     /** The total over the range's days up to today, per day, like "2h 10m a day". */
     val average: String = "",
+    /** Start-of-day to end-of-day hourly cumulative trend points (up to 24 hours). */
+    val hourly: List<HourlyPoint> = emptyList(),
 ) {
     public companion object {
         private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.UK)
@@ -52,6 +57,20 @@ public data class UsageReport(
             val daysSoFar = range.count { !it.isAfter(today) }.coerceAtLeast(1)
             return UsageReport(title, Format.usage(total, null), bars, categories, apps, Format.usage(total / daysSoFar, null) + " a day")
         }
+
+        /** Builds 0..N cumulative hourly trend points from per-hour minutes (0..23). */
+        public fun buildHourly(minutesPerHour: List<Long>): List<HourlyPoint> {
+            var running = 0L
+            return minutesPerHour.take(24).mapIndexed { hour, mins ->
+                val clean = mins.coerceAtLeast(0L)
+                running += clean
+                HourlyPoint(hour, clean, running)
+            }
+        }
+
+        /** The busiest hour in [points], or null when all hours are zero. */
+        public fun peakHour(points: List<HourlyPoint>): HourlyPoint? =
+            points.filter { it.minutes > 0 }.maxByOrNull { it.minutes }
 
         /** Gridlines for a chart whose tallest bar is [most] minutes: round steps, at most three lines, the last above it. */
         public fun ticks(most: Long): List<Long> {

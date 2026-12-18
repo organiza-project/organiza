@@ -45,6 +45,7 @@ private val PRESETS = listOf(15, 30, 60, 90)
 private val FEEDS = mapOf(
     "com.instagram.android" to (ShortFormFeed.INSTAGRAM_REELS to "Block Reels"),
     "com.google.android.youtube" to (ShortFormFeed.YOUTUBE_SHORTS to "Block Shorts"),
+    "com.facebook.katana" to (ShortFormFeed.FACEBOOK_REELS to "Block Facebook Reels"),
 )
 
 /**
@@ -109,7 +110,12 @@ private fun LimitControls(app: HubApp, hub: HubView, open: Boolean, actions: Act
         ) { on -> actions.setLimit(app.pkg, if (on) draft.toLong() else null) }
         if (app.limitMinutes != null) MinutesField("Minutes a day", draft, UsageLimits.MINUTES, PRESETS) { draft = it }
         FEEDS[app.pkg]?.let { (feed, title) ->
-            val on = if (feed == ShortFormFeed.INSTAGRAM_REELS) hub.blockReels else hub.blockShorts
+            val on = when (feed) {
+                ShortFormFeed.INSTAGRAM_REELS -> hub.blockReels
+                ShortFormFeed.YOUTUBE_SHORTS -> hub.blockShorts
+                ShortFormFeed.FACEBOOK_REELS -> hub.blockFacebookReels
+                else -> false
+            }
             SwitchRow(title, "The app stays open; only its short video feed is paused, all day", on) { actions.setFeed(feed, it) }
         }
         Action("Done", ButtonKind.SECONDARY, modifier = Modifier.align(Alignment.End), onClick = done)

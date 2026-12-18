@@ -18,7 +18,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
@@ -27,6 +30,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.organiza.feature.blocker.AppIcon
 import org.organiza.presentation.CategoryShare
+import org.organiza.presentation.Format
+import org.organiza.presentation.HourlyPoint
 import org.organiza.presentation.UsageBar
 import org.organiza.presentation.UsageReport
 import org.organiza.ui.*
@@ -59,7 +64,14 @@ fun ScreenTimePanel(usage: UsageView, actions: Actions, packageOf: (String) -> S
             Edge("From ${usage.from}") { actions.shiftUsageEdge(true, it) }
             Edge("To ${usage.to}") { actions.shiftUsageEdge(false, it) }
         }
-        Bars(report.bars)
+        if (usage.span == UsageSpan.DAY && report.hourly.isNotEmpty()) {
+            DayTrendGraph(report.hourly, heading = null)
+        } else {
+            Bars(report.bars)
+            if (report.hourly.isNotEmpty()) {
+                DayTrendGraph(report.hourly, heading = "Today's usage trend")
+            }
+        }
         if (usage.linked) {
             Segmented(listOf(true, false), usage.allDevices, { if (it) "All my devices" else "This device" }) { actions.setUsageAllDevices(it) }
         }
@@ -209,5 +221,72 @@ private fun Bars(bars: List<UsageBar>) {
             Box(Modifier.size(width = 14.dp, height = 2.dp).background(colors.data))
             Txt("Daily average", Type.small, colors.muted, Modifier.padding(start = 6.dp))
         }
+    }
+}
+
+/**
+ * Cumulative start-of-day (00:00) to end-of-day (24:00) usage trend graph showing when usage climbed.
+ */
+@Composable
+private fun DayTrendGraph(points: List<HourlyPoint>, heading: String?) {
+    val colors = Theme.colors
+    if (points.isEmpty()) return
+    val maxCumulative = points.maxOf { it.cumulative }.coerceAtLeast(15L)
+    val ticks = UsageReport.ticks(maxCumulative)
+    val top = ticks.last().toFloat()
+    val peak = UsageReport.peakHour(points)
+    val summary = buildString {
+        append("Usage trend from 00:00 to ${"%02d:00".format(points.last().hour + 1)}: ${Format.usage(points.last().cumulative, null)} total")
+        peak?.let { append(". Peak at ${"%02d:00".format(it.hour)} (+${it.minutes}m)") }
+    }
+    if (heading != null) {
+        Txt(heading, Type.bodyStrong, modifier = Modifier.padding(top = 18.dp, bottom = 2.dp))
+    }
+    Row(Modifier.fillMaxWidth().padding(top = if (heading == null) 16.dp else 8.dp)) {
+        Canvas(Modifier.weight(1f).height(150.dp).semantics { contentDescription = summary }) {
+            val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+            ticks.forEach { tick ->
+                val y = size.height * (1 - tick / top)
+                drawLine(colors.rule, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dash)
+            }
+            drawLine(colors.rule, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            // Map 00:00..24:00 evenly across full width so the curve reveals the time-of-day pattern.
+            fun xFor(hourMark: Int) = size.width * (hourMark / 24f)
+            fun yFor(minutes: Long) = size.height * (1f - (minutes / top).coerceIn(0f, 1f))
+            val line = Path().apply {
+                moveTo(xFor(0), yFor(0L))
+                points.forEach { pt -> lineTo(xFor(pt.hour + 1), yFor(pt.cumulative)) }
+            }
+            val fill = Path().apply {
+                addPath(line)
+                lineTo(xFor(points.last().hour + 1), size.height)
+                lineTo(xFor(0), size.height)
+                close()
+            }
+            drawPath(fill, colors.data.copy(alpha = 0.14f))
+            drawPath(line, colors.data, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            // Highlight the current/latest point.
+            val last = points.last()
+            drawCircle(colors.data, 4.dp.toPx(), Offset(xFor(last.hour + 1), yFor(last.cumulative)))
+        }
+        Box(Modifier.height(150.dp).padding(start = 6.dp)) {
+            ticks.forEach { tick ->
+                val label = if (tick % 60 == 0L) "${tick / 60}h" else "${tick}m"
+                Txt(label, Type.small, colors.muted, Modifier.padding(top = (150 * (1 - tick / top) - 8).coerceAtLeast(0f).dp))
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp, end = 30.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        listOf("00:00", "06:00", "12:00", "18:00", "24:00").forEach { label ->
+            Txt(label, Type.small, colors.muted)
+        }
+    }
+    peak?.let {
+        Txt(
+            "Peak hour: ${"%02d:00".format(it.hour)}–${"%02d:00".format((it.hour + 1) % 24)} (+${Format.usage(it.minutes, null)})",
+            Type.small,
+            colors.muted,
+            Modifier.padding(top = 4.dp),
+        )
     }
 }

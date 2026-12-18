@@ -26,6 +26,9 @@ public class UsageLimitStore(private val db: Database) {
 public enum class Setting(internal val key: String) {
     BLOCK_REELS("block_reels"),
     BLOCK_SHORTS("block_shorts"),
+    BLOCK_FACEBOOK_REELS("block_facebook_reels"),
+    FEED_LIMITS("feed_limits"),
+    FEED_USAGE("feed_usage"),
     RPG_SETTLED("rpg_settled"),
     LOCKOUT("lockout"),
     ABOUT_ME("about_me"),

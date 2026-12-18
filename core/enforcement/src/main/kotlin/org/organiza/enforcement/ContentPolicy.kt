@@ -52,10 +52,26 @@ public class ContentPolicy(private val appLabel: String) {
         if (strict && namesThisApp(snapshot)) return BlockTarget.Guard(snapshot.app)
         val url = urlBarId(snapshot.app)?.let { snapshot.urlBarText }?.let(::parseUrl)
         url?.let { blockList.entryFor(it.host) }?.let { return BlockTarget.Site(snapshot.app, it) }
-        if (url.isShortForm(feeds) || snapshot.viewIds.any { SHORT_FORM_VIEW_IDS[it] in feeds }) {
+        val active = activeFeed(snapshot, url)
+        if (active != null && active in feeds) {
             return BlockTarget.ShortForm(snapshot.app)
         }
         return null
+    }
+
+    /** Identifies which short-form video feed is currently open on screen (native app or browser), or null. */
+    public fun activeFeed(snapshot: ScreenSnapshot): ShortFormFeed? {
+        val url = urlBarId(snapshot.app)?.let { snapshot.urlBarText }?.let(::parseUrl)
+        return activeFeed(snapshot, url)
+    }
+
+    private fun activeFeed(snapshot: ScreenSnapshot, url: ParsedUrl?): ShortFormFeed? {
+        url?.let { parsed ->
+            SHORT_FORM_PATHS.firstOrNull { (_, site, prefix) ->
+                site.covers(parsed.host) && (parsed.path == prefix || parsed.path.startsWith("$prefix/"))
+            }?.let { return it.first }
+        }
+        return snapshot.viewIds.firstNotNullOfOrNull { SHORT_FORM_VIEW_IDS[it] }
     }
 
     private fun namesThisApp(snapshot: ScreenSnapshot): Boolean =
@@ -73,13 +89,6 @@ public class ContentPolicy(private val appLabel: String) {
         if (host !is Parsed.Valid) return null
         val path = rest.drop(authority.length).substringBefore('?').substringBefore('#')
         return ParsedUrl(host.value, path)
-    }
-
-    private fun ParsedUrl?.isShortForm(feeds: Set<ShortFormFeed>): Boolean {
-        val url = this ?: return false
-        return SHORT_FORM_PATHS.any { (feed, site, prefix) ->
-            feed in feeds && site.covers(url.host) && (url.path == prefix || url.path.startsWith("$prefix/"))
-        }
     }
 
     public companion object {
@@ -102,6 +111,7 @@ public class ContentPolicy(private val appLabel: String) {
             Triple(ShortFormFeed.YOUTUBE_SHORTS, site("youtube.com"), "/shorts"),
             Triple(ShortFormFeed.INSTAGRAM_REELS, site("instagram.com"), "/reels"),
             Triple(ShortFormFeed.INSTAGRAM_REELS, site("instagram.com"), "/reel"),
+            Triple(ShortFormFeed.FACEBOOK_REELS, site("facebook.com"), "/reels"),
             Triple(ShortFormFeed.FACEBOOK_REELS, site("facebook.com"), "/reel"),
             Triple(ShortFormFeed.TIKTOK, site("tiktok.com"), ""),
         )
@@ -112,6 +122,10 @@ public class ContentPolicy(private val appLabel: String) {
             "com.google.android.youtube:id/reel_recycler" to ShortFormFeed.YOUTUBE_SHORTS,
             "com.google.android.youtube:id/reel_player_page_container" to ShortFormFeed.YOUTUBE_SHORTS,
             "com.instagram.android:id/clips_viewer_view_pager" to ShortFormFeed.INSTAGRAM_REELS,
+            "com.facebook.katana:id/reels_viewer_root" to ShortFormFeed.FACEBOOK_REELS,
+            "com.facebook.katana:id/reels_viewer_container" to ShortFormFeed.FACEBOOK_REELS,
+            "com.facebook.katana:id/fb_shorts_viewer_container" to ShortFormFeed.FACEBOOK_REELS,
+            "com.facebook.katana:id/fb_shorts_video_view" to ShortFormFeed.FACEBOOK_REELS,
         )
 
         private fun site(raw: String): DomainName = (DomainName.parse(raw) as Parsed.Valid).value

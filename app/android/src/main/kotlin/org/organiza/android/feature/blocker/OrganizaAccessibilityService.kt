@@ -58,6 +58,11 @@ class OrganizaAccessibilityService : AccessibilityService() {
     private var ignored: Set<PackageName> = emptySet()
     private var current: PackageName? = null
     private val limitTick = Runnable { current?.let(::checkLimit) }
+    private val feedLimitTick = Runnable {
+        val blockEngine = engine ?: return@Runnable
+        val source = current ?: return@Runnable
+        inspect(source, app.core.session.current, blockEngine)
+    }
 
     override fun onServiceConnected() {
         release()
@@ -139,16 +144,33 @@ class OrganizaAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Short video feeds to block now: every feed in a session that asks for it, plus the hub's switches. */
-    private fun feeds(policy: SessionPolicy): Set<ShortFormFeed> =
-        (if (policy.blockShortForm) ShortFormFeed.entries.toSet() else emptySet()) + app.core.hub.feeds
-
     private fun inspect(source: PackageName, policy: SessionPolicy, blockEngine: BlockEngine) {
-        val feeds = feeds(policy)
-        if (policy == SessionPolicy.IDLE && feeds.isEmpty()) return
-        val snapshot = snapshot(source, policy, feeds) ?: return
+        main.removeCallbacks(feedLimitTick)
+        val sessionFeeds = if (policy.blockShortForm) ShortFormFeed.entries.toSet() else emptySet()
+        val watchedFeeds = sessionFeeds + app.core.hub.feeds + app.core.hub.feedLimits.keys
+        if (policy == SessionPolicy.IDLE && watchedFeeds.isEmpty()) {
+            app.core.hub.onFeedSeen(null, app.core.clock.now())
+            return
+        }
+        val snapshot = snapshot(source, policy, watchedFeeds) ?: run {
+            app.core.hub.onFeedSeen(null, app.core.clock.now())
+            return
+        }
+        val now = app.core.clock.now()
+        val activeFeed = contentPolicy.activeFeed(snapshot)
+        app.core.hub.onFeedSeen(activeFeed, now)
+        val blockedFeeds = sessionFeeds + app.core.hub.feeds +
+            app.core.hub.feedLimits.keys.filter { app.core.hub.isFeedBlockedNow(it, sessionFeeds, now) }
         // Passes are checked by the engine, so the policy sees the full list.
-        contentPolicy.target(snapshot, policy.blockList, feeds, policy.strict)?.let(blockEngine::block)
+        val hit = contentPolicy.target(snapshot, policy.blockList, blockedFeeds, policy.strict)
+        if (hit != null) {
+            blockEngine.block(hit)
+        } else if (activeFeed != null) {
+            val remaining = app.core.hub.feedRemainingMillis(activeFeed, now)
+            if (remaining != null) {
+                main.postDelayed(feedLimitTick, remaining + LIMIT_GRACE_MS)
+            }
+        }
     }
 
     /** Blocks [source] once today's use reaches its limit, or checks again when it would. */
@@ -236,6 +258,8 @@ class OrganizaAccessibilityService : AccessibilityService() {
     private fun release() {
         main.removeCallbacks(trailingInspection)
         main.removeCallbacks(passEnded)
+        main.removeCallbacks(feedLimitTick)
+        app.core.hub.onFeedSeen(null, app.core.clock.now())
         subscription?.close()
         subscription = null
         surface?.discard()

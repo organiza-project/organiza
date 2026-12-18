@@ -1,12 +1,14 @@
 package org.organiza.feature.blocker
 
 import java.time.Duration
+import java.time.Instant
 import java.time.ZoneId
 import org.organiza.app.OrganizaCore
 import org.organiza.ui.HubView
 import org.organiza.domain.DomainName
 import org.organiza.domain.PackageName
 import org.organiza.domain.Parsed
+import org.organiza.enforcement.FeedTimeTracker
 import org.organiza.enforcement.ShortFormFeed
 import org.organiza.enforcement.UsageLimits
 import org.organiza.storage.Setting
@@ -14,7 +16,7 @@ import org.organiza.storage.StoredRule
 
 /**
  * The distraction blocker hub (ADR-0018): the focus list that sessions block, daily limits per app,
- * and the always-on short video switches. It keeps the limits and feeds the services read.
+ * and the always-on short video switches and daily feed limits.
  */
 class HubController(private val app: OrganizaCore) {
     /** Read by the accessibility service on every foreground change. */
@@ -23,6 +25,12 @@ class HubController(private val app: OrganizaCore) {
 
     @Volatile var feeds: Set<ShortFormFeed> = emptySet()
         private set
+
+    @Volatile var feedLimits: Map<ShortFormFeed, Int> = emptyMap()
+        private set
+
+    private val feedTracker = FeedTimeTracker()
+    private var feedRestored = false
 
     private val usage get() = app.platform.usage
 
@@ -36,8 +44,32 @@ class HubController(private val app: OrganizaCore) {
         feeds = buildSet {
             if (stores.settings.flag(Setting.BLOCK_REELS)) add(ShortFormFeed.INSTAGRAM_REELS)
             if (stores.settings.flag(Setting.BLOCK_SHORTS)) add(ShortFormFeed.YOUTUBE_SHORTS)
+            if (stores.settings.flag(Setting.BLOCK_FACEBOOK_REELS)) add(ShortFormFeed.FACEBOOK_REELS)
+        }
+        feedLimits = FeedTimeTracker.decodeLimits(stores.settings.text(Setting.FEED_LIMITS))
+        if (!feedRestored) {
+            val today = app.clock.now().atZone(ZoneId.systemDefault()).toLocalDate()
+            feedTracker.restore(stores.settings.text(Setting.FEED_USAGE), today)
+            feedRestored = true
         }
     }
+
+    /** Records active short-form feed (or null) for daily feed-limit tracking and persists accumulated seconds. */
+    fun onFeedSeen(feed: ShortFormFeed?, now: Instant) {
+        val zone = ZoneId.systemDefault()
+        if (feedTracker.onSeen(feed, now, zone)) {
+            val encoded = feedTracker.encodeCurrent(now.atZone(zone).toLocalDate())
+            app.onStores { it.settings.setText(Setting.FEED_USAGE, encoded) }
+        }
+    }
+
+    /** True if [feed] should be blocked right now due to full block OR exhausted daily feed limit. */
+    fun isFeedBlockedNow(feed: ShortFormFeed, extraBlocked: Set<ShortFormFeed>, now: Instant): Boolean =
+        feedTracker.isBlocked(feed, feeds + extraBlocked, feedLimits, now, ZoneId.systemDefault())
+
+    /** Milliseconds remaining before [feed] hits its daily limit, or null when no limit is configured. */
+    fun feedRemainingMillis(feed: ShortFormFeed, now: Instant): Long? =
+        feedTracker.remainingMillis(feed, feedLimits, now, ZoneId.systemDefault())
 
     fun setApp(pkg: String, on: Boolean) = edit { stores ->
         val app = parsePackage(pkg) ?: return@edit
@@ -72,8 +104,19 @@ class HubController(private val app: OrganizaCore) {
         when (feed) {
             ShortFormFeed.INSTAGRAM_REELS -> stores.settings.setFlag(Setting.BLOCK_REELS, on)
             ShortFormFeed.YOUTUBE_SHORTS -> stores.settings.setFlag(Setting.BLOCK_SHORTS, on)
+            ShortFormFeed.FACEBOOK_REELS -> stores.settings.setFlag(Setting.BLOCK_FACEBOOK_REELS, on)
             else -> Unit
         }
+    }
+
+    fun setFeedLimit(feed: ShortFormFeed, minutes: Int?) = edit { stores ->
+        val updated = FeedTimeTracker.decodeLimits(stores.settings.text(Setting.FEED_LIMITS)).toMutableMap()
+        if (minutes == null) {
+            updated.remove(feed)
+        } else if (minutes in FeedTimeTracker.LIMIT_MINUTES) {
+            updated[feed] = minutes
+        }
+        stores.settings.setText(Setting.FEED_LIMITS, FeedTimeTracker.encodeLimits(updated))
     }
 
     /** Today's use of every launchable app, its category and limit, and the day's screen time. Storage thread. */
@@ -83,7 +126,8 @@ class HubController(private val app: OrganizaCore) {
         val start = now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant()
         // One pass over today's events covers every app, rather than one query per row.
         val today = if (allowed) usage.perApp(start, now).mapKeys { it.key.value } else emptyMap()
-        return hubView(app.platform.launchable(), today, stores.rules.all(), limits, feeds, allowed, app.devices::elsewhere)
+        val feedUsed = feedTracker.usedMinutesSnapshot(now, zone)
+        return hubView(app.platform.launchable(), today, stores.rules.all(), limits, feeds, allowed, feedLimits, feedUsed, app.devices::elsewhere)
     }
 
     /** The category each launchable app declares, by package. Usage is only ever sent to the AI this way. */

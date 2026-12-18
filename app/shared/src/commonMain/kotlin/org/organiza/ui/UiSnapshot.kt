@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import org.organiza.ai.ChatTurn
 import org.organiza.ai.CopilotAdvice
 import org.organiza.ai.SuggestedBlock
+import org.organiza.enforcement.ShortFormFeed
 import org.organiza.presentation.Rank
 import org.organiza.presentation.AgendaModel
 import org.organiza.presentation.FocusWeek
@@ -97,6 +98,9 @@ data class HubView(
     val blockShorts: Boolean = false,
     val usageAllowed: Boolean = false,
     val screenTime: String? = null,
+    val blockFacebookReels: Boolean = false,
+    val feedLimits: Map<ShortFormFeed, Int> = emptyMap(),
+    val feedUsedMinutes: Map<ShortFormFeed, Int> = emptyMap(),
 )
 
 enum class CalendarMode { MONTH, WEEK, DAY }

@@ -24,6 +24,7 @@ interface Actions {
     fun removeFocusSite(domain: String)
     fun setLimit(pkg: String, minutes: Long?)
     fun setFeed(feed: ShortFormFeed, on: Boolean)
+    fun setFeedLimit(feed: ShortFormFeed, minutes: Int?) {}
 
     // Habits, voice and calendar
     fun addHabit(name: String)

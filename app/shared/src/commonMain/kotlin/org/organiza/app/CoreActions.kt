@@ -69,7 +69,7 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
         if (input.rejected.isNotEmpty()) core.showMessage("Could not read: ${input.rejected.joinToString()}")
     }
 
-    override fun stopSession() = core.guard("End the focus session early", loosens = true) { core.stopSession() }
+    override fun stopSession() = core.stopSession()
 
     override fun fix(item: ProtectionItem) = grant(
         when (item.kind) {
@@ -104,7 +104,7 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
 
     override fun linkDevices(code: String) = core.devices.link(code)
 
-    override fun unlinkDevices() = core.guard("Stop counting your other devices", loosens = true) { core.devices.unlink() }
+    override fun unlinkDevices() = core.devices.unlink()
 
     // Only Android has App info and restricted settings.
     override fun openAppInfo() = Unit
@@ -158,6 +158,14 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
 
     override fun setFeed(feed: ShortFormFeed, on: Boolean) = core.guard("Turn a short video blocker off", loosens = !on) { core.hub.setFeed(feed, on) }
 
+    override fun setFeedLimit(feed: ShortFormFeed, minutes: Int?) {
+        val current = core.hub.feedLimits[feed]
+        val loosens = current != null && (minutes == null || minutes > current)
+        core.guard(if (minutes == null) "Remove the daily short video limit" else "Raise the daily short video limit", loosens) {
+            core.hub.setFeedLimit(feed, minutes)
+        }
+    }
+
     private fun label(pkg: String): String = (PackageName.parse(pkg) as? Parsed.Valid)?.value?.let(core::appLabel) ?: pkg
 
     override fun setLockout(on: Boolean) = core.setLockout(on)
@@ -177,9 +185,9 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
     override fun showCalendar(mode: CalendarMode) = core.calendar.show(mode)
 
     override fun saveFocusBlock(replacing: String?, day: LocalDate, startMinute: Int, minutes: Int) =
-        core.guard("Move or shorten a focus block", loosens = replacing != null) { core.calendar.save(replacing, day, startMinute, minutes) }
+        core.calendar.save(replacing, day, startMinute, minutes)
 
-    override fun deleteFocusBlock(id: String) = core.guard("Delete a focus block", loosens = true) { core.calendar.delete(id) }
+    override fun deleteFocusBlock(id: String) = core.calendar.delete(id)
 
     override fun addEvent(day: LocalDate, startMinute: Int, minutes: Int, title: String, remindBefore: Int?) =
         core.calendar.addEvent(day, startMinute, minutes, title, remindBefore)
@@ -260,8 +268,7 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
         core.handleSpeech(active.stop(), active.sampleRate)
     }
 
-    override fun confirmCommand() =
-        core.guard("Cancel a focus session", loosens = core.pendingCommand is VoiceCommand.CancelSession) { core.confirmVoiceCommand() }
+    override fun confirmCommand() = core.confirmVoiceCommand()
 
     override fun discardCommand() = core.discardVoiceCommand()
 

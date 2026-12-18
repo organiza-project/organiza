@@ -147,18 +147,36 @@ class DesktopAppTest {
     }
 
     @Test
-    fun `with the lockout on, moving a block, cancelling by voice and unlinking also wait for the essay`() {
+    fun `with the lockout on, unblocking an app, site, or short video waits for the essay, while non-setting actions do not`() {
+        actions.setFocusApp("linux.google_chrome", true)
+        actions.addFocusSite("reddit.com")
+        actions.setFeed(org.organiza.enforcement.ShortFormFeed.FACEBOOK_REELS, true)
+        actions.setFeedLimit(org.organiza.enforcement.ShortFormFeed.INSTAGRAM_REELS, 15)
+        eventually("rules saved") {
+            core.uiState.value.hub.sites.contains("reddit.com") &&
+                core.uiState.value.hub.blockFacebookReels &&
+                core.uiState.value.hub.feedLimits[org.organiza.enforcement.ShortFormFeed.INSTAGRAM_REELS] == 15
+        }
         actions.setLockout(true)
         eventually("the lockout is on") { core.lockout }
+
+        actions.setFocusApp("linux.google_chrome", false)
+        eventually("unblocking app waits") { core.uiState.value.unlockReason == "Take Chrome off the focus list" }
+        actions.cancelUnlock()
+
+        actions.removeFocusSite("reddit.com")
+        eventually("unblocking site waits") { core.uiState.value.unlockReason == "Stop blocking reddit.com" }
+        actions.cancelUnlock()
+
+        actions.setFeedLimit(org.organiza.enforcement.ShortFormFeed.INSTAGRAM_REELS, 30)
+        eventually("raising feed limit waits") { core.uiState.value.unlockReason == "Raise the daily short video limit" }
+        actions.cancelUnlock()
+
+        // Non-setting actions (calendar blocks, unlinking devices) do not trigger lockout.
         actions.saveFocusBlock("block-1", java.time.LocalDate.now().plusDays(1), 9 * 60, 30)
-        eventually("moving waits") { core.uiState.value.unlockReason == "Move or shorten a focus block" }
-        actions.cancelUnlock()
-        core.propose(org.organiza.voice.VoiceCommand.CancelSession("focus", null))
-        actions.confirmCommand()
-        eventually("cancelling waits") { core.uiState.value.unlockReason == "Cancel a focus session" }
-        actions.cancelUnlock()
         actions.unlinkDevices()
-        eventually("unlinking waits") { core.uiState.value.unlockReason == "Stop counting your other devices" }
+        Thread.sleep(200)
+        assertNull(core.uiState.value.unlockReason)
     }
 
     @Test

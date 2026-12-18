@@ -44,23 +44,41 @@ fun BlockerHub(ui: UiSnapshot, actions: Actions, openApp: MutableState<String?> 
     // Reels and Shorts are paused inside the phone apps; a computer has no such apps to reach into.
     if (ui.device == Device.PHONE) Panel {
         PanelHeader("Inside apps")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon("com.instagram.android", 36.dp, Glyph.CAMERA)
-            Box(Modifier.weight(1f).padding(start = 12.dp)) {
-                SwitchRow("Block Reels tab only", "Instagram stays open; its Reels feed is paused all day", hub.blockReels) {
-                    actions.setFeed(ShortFormFeed.INSTAGRAM_REELS, it)
-                }
-            }
-        }
+        FeedControlRow(
+            pkg = "com.instagram.android",
+            fallback = Glyph.CAMERA,
+            title = "Block Reels tab only",
+            description = "Instagram stays open; block Reels all day or set a daily time limit",
+            feed = ShortFormFeed.INSTAGRAM_REELS,
+            blocked = hub.blockReels,
+            limitMinutes = hub.feedLimits[ShortFormFeed.INSTAGRAM_REELS],
+            usedMinutes = hub.feedUsedMinutes[ShortFormFeed.INSTAGRAM_REELS] ?: 0,
+            actions = actions,
+        )
         Rule()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon("com.google.android.youtube", 36.dp, Glyph.PLAY)
-            Box(Modifier.weight(1f).padding(start = 12.dp)) {
-                SwitchRow("Block YT Shorts", "YouTube stays open; Shorts are paused all day", hub.blockShorts) {
-                    actions.setFeed(ShortFormFeed.YOUTUBE_SHORTS, it)
-                }
-            }
-        }
+        FeedControlRow(
+            pkg = "com.google.android.youtube",
+            fallback = Glyph.PLAY,
+            title = "Block YT Shorts",
+            description = "YouTube stays open; block Shorts all day or set a daily time limit",
+            feed = ShortFormFeed.YOUTUBE_SHORTS,
+            blocked = hub.blockShorts,
+            limitMinutes = hub.feedLimits[ShortFormFeed.YOUTUBE_SHORTS],
+            usedMinutes = hub.feedUsedMinutes[ShortFormFeed.YOUTUBE_SHORTS] ?: 0,
+            actions = actions,
+        )
+        Rule()
+        FeedControlRow(
+            pkg = "com.facebook.katana",
+            fallback = Glyph.PLAY,
+            title = "Block Facebook Reels",
+            description = "Facebook stays open; block Reels all day or set a daily time limit",
+            feed = ShortFormFeed.FACEBOOK_REELS,
+            blocked = hub.blockFacebookReels,
+            limitMinutes = hub.feedLimits[ShortFormFeed.FACEBOOK_REELS],
+            usedMinutes = hub.feedUsedMinutes[ShortFormFeed.FACEBOOK_REELS] ?: 0,
+            actions = actions,
+        )
     }
     val mine = hub.apps.filter { it.onList || it.limitMinutes != null }
     var open by openApp
@@ -99,6 +117,41 @@ fun BlockerHub(ui: UiSnapshot, actions: Actions, openApp: MutableState<String?> 
         Field(site, { site = it }, "Add a site, like reddit.com")
         Action("Add site", ButtonKind.SECONDARY, enabled = site.isNotBlank()) { actions.addFocusSite(site); site = "" }
         Txt("Sites are blocked with their subdomains during sessions.", Type.small, colors.muted)
+    }
+}
+
+private val FEED_LIMIT_CHOICES: List<Int?> = listOf(null, 10, 15, 30, 60)
+
+/** Full block switch plus optional daily time-limit selector for a short-form feed. */
+@Composable
+private fun FeedControlRow(
+    pkg: String,
+    fallback: Glyph,
+    title: String,
+    description: String,
+    feed: ShortFormFeed,
+    blocked: Boolean,
+    limitMinutes: Int?,
+    usedMinutes: Int,
+    actions: Actions,
+) {
+    val colors = Theme.colors
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(pkg, 36.dp, fallback)
+            Box(Modifier.weight(1f).padding(start = 12.dp)) {
+                SwitchRow(title, description, blocked) { actions.setFeed(feed, it) }
+            }
+        }
+        if (!blocked) {
+            val status = if (limitMinutes != null) "Daily limit: $usedMinutes / $limitMinutes min today" else "Or limit daily usage:"
+            Txt(status, Type.small, colors.muted, Modifier.padding(start = 48.dp, top = 4.dp, bottom = 6.dp))
+            Box(Modifier.padding(start = 48.dp)) {
+                Segmented(FEED_LIMIT_CHOICES, limitMinutes, { m -> if (m == null) "Off" else "${m}m" }) { chosen ->
+                    actions.setFeedLimit(feed, chosen)
+                }
+            }
+        }
     }
 }
 
