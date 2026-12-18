@@ -2,6 +2,7 @@ package org.organiza.app
 
 import java.time.Duration
 import java.time.LocalDate
+import org.organiza.ai.AiVendor
 import org.organiza.enforcement.ShortFormFeed
 import org.organiza.feature.focus.SessionInput
 import org.organiza.presentation.Permission
@@ -277,6 +278,8 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
     override fun saveKey(key: String) = core.saveApiKey(key)
 
     override fun removeKey() = core.clearApiKey()
+
+    override fun setAiVendor(vendor: AiVendor) = core.setAiVendor(vendor)
 
     override fun setVoiceConsent(on: Boolean) {
         core.voiceConsent = on

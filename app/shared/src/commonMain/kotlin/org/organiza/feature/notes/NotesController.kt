@@ -94,7 +94,7 @@ class NotesController(private val app: OrganizaCore) {
         transcribing = true
         say(null)
         app.onAi {
-            val pipeline = VoicePipeline(app.keys, GroqClient(UrlConnectionTransport(), app.aiEndpoint), Sanitizer())
+            val pipeline = VoicePipeline(app.keys, app.aiClient(), Sanitizer())
             val result = try {
                 pipeline.transcript(samples, sampleRate)
             } finally {

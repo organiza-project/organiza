@@ -83,28 +83,32 @@ public class UrlConnectionTransport : HttpTransport {
     }
 }
 
-public class GroqEndpoint private constructor(baseUrl: String) {
-    internal val chatUrl = "$baseUrl/openai/v1/chat/completions"
-    internal val transcriptionUrl = "$baseUrl/openai/v1/audio/transcriptions"
-
+public class GroqEndpoint private constructor(
+    internal val chatUrl: String,
+    internal val transcriptionUrl: String?,
+) {
     public companion object {
-        public val PRODUCTION: GroqEndpoint = GroqEndpoint("https://api.groq.com")
+        public val PRODUCTION: GroqEndpoint = forVendor(AiVendor.GROQ)
+
+        public fun forVendor(vendor: AiVendor): GroqEndpoint = GroqEndpoint(vendor.chatUrl, vendor.transcriptionUrl)
 
         /** A local stand-in server. Only tests and debug builds may use this. */
-        public fun forTesting(baseUrl: String): GroqEndpoint = GroqEndpoint(baseUrl)
+        public fun forTesting(baseUrl: String): GroqEndpoint =
+            GroqEndpoint("$baseUrl/openai/v1/chat/completions", "$baseUrl/openai/v1/audio/transcriptions")
     }
 }
 
 /** Why an AI call failed. Its text reads as the end of a sentence, so messages can say "failed: <text>". */
 public enum class AiFailure(private val text: String) {
-    NO_KEY("no Groq key is saved. Add one in Profile"),
-    INVALID_KEY("Groq refused the key. Check it in Profile, or make a new one at console.groq.com"),
-    RATE_LIMITED("Groq's free limit is used up for now. Try again in a minute"),
+    NO_KEY("no AI key is saved. Add one in Profile under AI configuration"),
+    INVALID_KEY("the AI provider refused the key. Check your key and selected provider in Profile"),
+    RATE_LIMITED("the AI provider's rate limit is used up for now. Try again in a minute"),
     MODEL_UNAVAILABLE("the AI model is not available at the moment. Try again later"),
-    BAD_REQUEST("Groq could not take that request. Try shorter text"),
-    SERVER("Groq is having trouble. Try again in a few minutes"),
+    BAD_REQUEST("the AI provider could not take that request. Try shorter text"),
+    SERVER("the AI provider is having trouble. Try again in a few minutes"),
     OFFLINE("there is no internet connection"),
     MALFORMED("the AI's answer could not be read. Try again"),
+    VOICE_UNSUPPORTED("the selected AI provider does not support voice transcription. Switch to Groq or OpenAI in Profile for voice"),
     ;
 
     override fun toString(): String = text
@@ -116,14 +120,15 @@ public sealed interface AiResult<out T> {
     public data class Failed(val failure: AiFailure) : AiResult<Nothing>
 }
 
-/** Sends a [Prompt] to Groq. There is no way to send anything else (ADR-0009). */
+/** Sends a sanitized [Prompt] to the configured BYOK AI provider (ADR-0009, ADR-0046). */
 public class GroqClient(
     private val transport: HttpTransport,
     private val endpoint: GroqEndpoint,
     private val model: String = DEFAULT_MODEL,
+    private val vendor: AiVendor = AiVendor.GROQ,
 ) {
     public fun complete(key: ApiKey, prompt: Prompt): AiResult<String> {
-        val headers = mapOf("Authorization" to "Bearer ${key.value}", "Content-Type" to "application/json")
+        val headers = chatHeaders(key)
         val reply = try {
             transport.post(endpoint.chatUrl, headers, requestBody(prompt).toByteArray())
         } catch (_: IOException) {
@@ -132,15 +137,17 @@ public class GroqClient(
         return if (reply.status == OK) readContent(reply.body) else AiResult.Failed(failureFor(reply))
     }
 
-    /** Sends a WAV recording to Whisper. Audio cannot be sanitized first (ADR-0010). */
+    /** Sends a WAV recording to Whisper on vendors that support audio transcription (Groq, OpenAI). */
     public fun transcribe(key: ApiKey, wav: ByteArray): AiResult<String> {
+        val url = endpoint.transcriptionUrl ?: return AiResult.Failed(AiFailure.VOICE_UNSUPPORTED)
+        val transcriptionModel = vendor.transcriptionModel ?: return AiResult.Failed(AiFailure.VOICE_UNSUPPORTED)
         val boundary = "organiza-" + UUID.randomUUID()
         val headers = mapOf(
             "Authorization" to "Bearer ${key.value}",
             "Content-Type" to "multipart/form-data; boundary=$boundary",
         )
         val reply = try {
-            transport.post(endpoint.transcriptionUrl, headers, multipart(boundary, wav))
+            transport.post(url, headers, multipart(boundary, wav, transcriptionModel))
         } catch (_: IOException) {
             return AiResult.Failed(AiFailure.OFFLINE)
         }
@@ -163,12 +170,28 @@ public class GroqClient(
             )
         }
 
-    private fun multipart(boundary: String, wav: ByteArray): ByteArray {
+    private fun chatHeaders(key: ApiKey): Map<String, String> = when (vendor.protocol) {
+        AiProtocol.ANTHROPIC -> mapOf(
+            "x-api-key" to key.value,
+            "anthropic-version" to ANTHROPIC_VERSION,
+            "Content-Type" to "application/json",
+        )
+        AiProtocol.OPENAI_COMPAT -> buildMap {
+            put("Authorization", "Bearer ${key.value}")
+            put("Content-Type", "application/json")
+            if (vendor == AiVendor.OPENROUTER) {
+                put("HTTP-Referer", "https://github.com/organiza-project/organiza")
+                put("X-Title", "Organiza")
+            }
+        }
+    }
+
+    private fun multipart(boundary: String, wav: ByteArray, transcriptionModel: String): ByteArray {
         val bytes = ByteArrayOutputStream()
         fun field(name: String, value: String) {
             bytes.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".toByteArray())
         }
-        field("model", TRANSCRIPTION_MODEL)
+        field("model", transcriptionModel)
         field("response_format", "json")
         field("temperature", "0")
         field("prompt", TRANSCRIPTION_HINT)
@@ -181,19 +204,37 @@ public class GroqClient(
         return bytes.toByteArray()
     }
 
-    private fun requestBody(prompt: Prompt): String = buildJsonObject {
-        put("model", model)
-        put("temperature", TEMPERATURE)
-        put("max_completion_tokens", prompt.maxTokens)
-        put("response_format", buildJsonObject { put("type", "json_object") })
-        put(
-            "messages",
-            buildJsonArray {
-                add(message("system", prompt.system))
-                add(message("user", prompt.user))
-            },
-        )
-    }.toString()
+    private fun requestBody(prompt: Prompt): String = when (vendor.protocol) {
+        AiProtocol.ANTHROPIC -> buildJsonObject {
+            put("model", model)
+            put("max_tokens", prompt.maxTokens)
+            put("temperature", TEMPERATURE)
+            put("system", prompt.system)
+            put(
+                "messages",
+                buildJsonArray {
+                    add(message("user", prompt.user))
+                },
+            )
+        }.toString()
+        AiProtocol.OPENAI_COMPAT -> buildJsonObject {
+            put("model", model)
+            put("temperature", TEMPERATURE)
+            if (vendor == AiVendor.GROQ) {
+                put("max_completion_tokens", prompt.maxTokens)
+            } else {
+                put("max_tokens", prompt.maxTokens)
+            }
+            put("response_format", buildJsonObject { put("type", "json_object") })
+            put(
+                "messages",
+                buildJsonArray {
+                    add(message("system", prompt.system))
+                    add(message("user", prompt.user))
+                },
+            )
+        }.toString()
+    }
 
     private fun message(role: String, content: String) = buildJsonObject {
         put("role", role)
@@ -201,13 +242,36 @@ public class GroqClient(
     }
 
     private fun readContent(body: String): AiResult<String> {
-        val content = runCatching {
-            val choices = Json.parseToJsonElement(body) as JsonObject
-            val first = (choices["choices"] as JsonArray).first() as JsonObject
-            val message = first["message"] as JsonObject
-            (message["content"] as JsonPrimitive).takeIf { it.isString }?.content
+        val raw = runCatching {
+            val root = Json.parseToJsonElement(body) as JsonObject
+            when (vendor.protocol) {
+                AiProtocol.ANTHROPIC -> {
+                    val blocks = root["content"] as JsonArray
+                    blocks.firstNotNullOfOrNull { block ->
+                        val obj = block as? JsonObject ?: return@firstNotNullOfOrNull null
+                        if ((obj["type"] as? JsonPrimitive)?.content == "text") {
+                            (obj["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                        } else {
+                            null
+                        }
+                    }
+                }
+                AiProtocol.OPENAI_COMPAT -> {
+                    val first = (root["choices"] as JsonArray).first() as JsonObject
+                    val message = first["message"] as JsonObject
+                    (message["content"] as JsonPrimitive).takeIf { it.isString }?.content
+                }
+            }
         }.getOrNull()
-        return content?.let { AiResult.Ok(it) } ?: AiResult.Failed(AiFailure.MALFORMED)
+        return raw?.let(::stripCodeFence)?.let { AiResult.Ok(it) } ?: AiResult.Failed(AiFailure.MALFORMED)
+    }
+
+    /** Some vendors (Anthropic, Gemini) occasionally wrap JSON replies in ```json ... ``` fences. */
+    private fun stripCodeFence(text: String): String {
+        val trimmed = text.trim()
+        if (!trimmed.startsWith("```")) return text
+        val withoutOpen = trimmed.substringAfter('\n', trimmed)
+        return if (withoutOpen.endsWith("```")) withoutOpen.removeSuffix("```").trim() else text
     }
 
     private fun failureFor(reply: HttpReply): AiFailure = when (reply.status) {
@@ -226,7 +290,7 @@ public class GroqClient(
 
         /** The copilot chat's larger model (ADR-0020). llama-3.3-70b-versatile was retired from Groq by 2026-11. */
         public const val CHAT_MODEL: String = "openai/gpt-oss-120b"
-        private const val TRANSCRIPTION_MODEL = "whisper-large-v3-turbo"
+        private const val ANTHROPIC_VERSION = "2023-06-01"
 
         // A fixed hint with no user data, which steers Whisper towards command vocabulary.
         private const val TRANSCRIPTION_HINT = "Add a habit. Mark habit as done. Remove the habit. " +

@@ -35,6 +35,7 @@ public enum class Setting(internal val key: String) {
     CHAT_MEMORY("chat_memory"),
     HABIT_NUDGES("habit_nudges"),
     NUDGE_STATE("nudge_state"),
+    AI_VENDOR("ai_vendor"),
 }
 
 public class SettingsStore(private val db: Database) {

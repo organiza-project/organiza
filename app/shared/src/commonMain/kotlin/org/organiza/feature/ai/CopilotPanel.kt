@@ -1,6 +1,7 @@
 package org.organiza.feature.ai
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -13,9 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.time.format.TextStyle
 import java.util.Locale
+import org.organiza.ai.AiVendor
 import org.organiza.ui.Action
 import org.organiza.ui.Actions
 import org.organiza.ui.ButtonKind
+import org.organiza.ui.ChoiceRow
 import org.organiza.ui.Field
 import org.organiza.ui.Panel
 import org.organiza.ui.PanelHeader
@@ -74,30 +77,52 @@ fun AiKeyPanel(ui: UiSnapshot, actions: Actions, title: String = "AI configurati
     }
 }
 
-/** Inline BYOK key controls, rendered directly under the AI configuration switch or inside [AiKeyPanel]. */
+/** Inline BYOK provider + key controls, rendered directly under the AI configuration switch or inside [AiKeyPanel]. */
 @Composable
 fun AiKeyFields(ui: UiSnapshot, actions: Actions, title: String? = null) {
     val colors = Theme.colors
+    val vendor = ui.aiVendor
     // Never rememberSaveable: a key must not reach saved instance state.
     var key by remember { mutableStateOf("") }
+    var choosingVendor by remember { mutableStateOf(false) }
     if (title != null) {
         PanelHeader(title) { Pill(if (ui.hasApiKey) "Key saved" else "No key", colors.raised, colors.text) }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(vendor.displayName, colors.raised, colors.text)
             Pill(if (ui.hasApiKey) "Key saved" else "No key", colors.raised, colors.text)
         }
         Spacer(Modifier.height(6.dp))
     }
     Txt(
-        "Optional, with your own Groq key, kept in the system keystore. What is sent: counts of blocked attempts by hour, " +
-            "screen time by app category, habit names and results, calendar times, what you type to the copilot, and in " +
-            "strict sessions the reason you type, with names, links and numbers removed where detected. App and website " +
-            "names are never sent.",
+        "Optional BYOK AI (${vendor.displayName}, ${vendor.tierLabel}), stored in the system keystore. " +
+            "Names, links and numbers are stripped before prompts leave this device; app and website names are never sent.",
         Type.small,
         colors.muted,
     )
     Spacer(Modifier.height(8.dp))
-    Field(key, { key = it }, "Groq API key", secret = true)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Action(if (choosingVendor) "Hide providers" else "Provider: ${vendor.displayName}", ButtonKind.SECONDARY) {
+            choosingVendor = !choosingVendor
+        }
+    }
+    if (choosingVendor) {
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            AiVendor.entries.forEach { option ->
+                ChoiceRow(
+                    title = "${option.displayName} · ${option.tierLabel}",
+                    detail = "${option.consoleUrl} (${option.defaultModel})",
+                    chosen = option == vendor,
+                ) {
+                    actions.setAiVendor(option)
+                    choosingVendor = false
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Field(key, { key = it }, "${vendor.displayName} API key (${vendor.consoleUrl})", secret = true)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Action("Save key", ButtonKind.SECONDARY, enabled = key.isNotBlank()) { actions.saveKey(key); key = "" }
         if (ui.hasApiKey) Action("Remove key", ButtonKind.DANGER) { actions.removeKey() }

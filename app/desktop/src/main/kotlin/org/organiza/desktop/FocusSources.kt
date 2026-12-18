@@ -25,17 +25,29 @@ fun interface FocusSource {
     fun enable(): String = UNSUPPORTED
 
     companion object {
-        const val UNSUPPORTED = "Usage tracking does not work on this desktop yet. It works on Windows and on GNOME, Hyprland, Sway and X11 desktops."
+        const val UNSUPPORTED = "Usage tracking does not work on this desktop yet. It works on Windows, GNOME (Wayland & X11), KDE Plasma (Wayland via kdotool & X11), Hyprland, Sway, Niri, and X11 desktops."
 
-        /** The first source this session supports, checked in order: Windows, GNOME, Hyprland, Sway, then X11. */
-        fun forSession(env: Map<String, String> = System.getenv(), apps: List<LinuxApp> = LinuxApps.installed): FocusSource = when {
-            WINDOWS -> WindowsFocus(apps)
-            "GNOME" in env["XDG_CURRENT_DESKTOP"].orEmpty().split(':') -> GnomeFocus
-            !env["HYPRLAND_INSTANCE_SIGNATURE"].isNullOrEmpty() -> HyprlandFocus(apps)
-            !env["SWAYSOCK"].isNullOrEmpty() -> SwayFocus(apps)
-            env["XDG_SESSION_TYPE"] == "x11" -> X11Focus(apps)
-            else -> FocusSource { null }
+        /**
+         * Auto-detects the active desktop environment and session type (Wayland or X11) so Linux works
+         * across distributions without requiring X11 (ADR-0024, ADR-0046).
+         */
+        fun forSession(env: Map<String, String> = System.getenv(), apps: List<LinuxApp> = LinuxApps.installed): FocusSource {
+            if (WINDOWS) return WindowsFocus(apps)
+            val desktops = env["XDG_CURRENT_DESKTOP"].orEmpty().split(':').map { it.trim().uppercase() }.filter(String::isNotEmpty)
+            val session = env["XDG_SESSION_TYPE"].orEmpty().lowercase()
+            val wayland = session == "wayland" || !env["WAYLAND_DISPLAY"].isNullOrEmpty()
+            return when {
+                desktops.any { it in GNOME_DESKTOPS } -> GnomeFocus
+                !env["HYPRLAND_INSTANCE_SIGNATURE"].isNullOrEmpty() -> HyprlandFocus(apps)
+                !env["SWAYSOCK"].isNullOrEmpty() -> SwayFocus(apps)
+                !env["NIRI_SOCKET"].isNullOrEmpty() -> NiriFocus(apps)
+                desktops.any { it == "KDE" || it == "PLASMA" } && wayland -> KdeWaylandFocus(apps)
+                session == "x11" || (!wayland && !env["DISPLAY"].isNullOrEmpty()) -> X11Focus(apps)
+                else -> FocusSource { null }
+            }
         }
+
+        private val GNOME_DESKTOPS = setOf("GNOME", "UBUNTU", "UBUNTU-GNOME", "GNOME-CLASSIC", "GNOME-FLASHBACK", "BUDGIE", "PANTHEON")
 
         /** The entry a window belongs to: its exact ID first, then its WM_CLASS-style names. */
         fun match(apps: List<LinuxApp>, exact: String?, vararg names: String): String? {
@@ -209,6 +221,60 @@ class SwayFocus(private val apps: List<LinuxApp>) : FocusSource {
         fun focus(json: String, apps: List<LinuxApp>): Focus? {
             val appId = APP_ID.find(json)?.groupValues?.get(1).orEmpty()
             val id = FocusSource.match(apps, appId, appId, CLASS.find(json)?.groupValues?.get(1).orEmpty()) ?: return null
+            return Focus(id, PID.find(json)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 })
+        }
+    }
+}
+
+/** KDE Plasma on Wayland queries the active window's class and PID through `kdotool` (ADR-0046). */
+class KdeWaylandFocus(private val apps: List<LinuxApp>) : FocusSource {
+    override fun start(onChange: (Focus?) -> Unit): AutoCloseable? {
+        if (output("kdotool", "getactivewindow") == null) return null
+        val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "kde-wayland-focus").apply { isDaemon = true } }
+        var last: Focus? = null
+        timer.scheduleWithFixedDelay({
+            val cls = output("kdotool", "getactivewindow", "getwindowclassname")?.trim().orEmpty()
+            val pid = output("kdotool", "getactivewindow", "getwindowpid")?.trim()
+            val now = focus(cls, pid, apps)
+            if (now != last) {
+                last = now
+                onChange(now)
+            }
+        }, 0, POLL_MS, TimeUnit.MILLISECONDS)
+        return AutoCloseable { timer.shutdownNow() }
+    }
+
+    override fun enable(): String =
+        "Usage tracking on KDE Plasma Wayland needs kdotool. Install kdotool (e.g. from your distro package manager or cargo install kdotool) and restart Organiza."
+
+    companion object {
+        private const val POLL_MS = 750L
+
+        fun focus(windowClass: String, pidRaw: String?, apps: List<LinuxApp>): Focus? {
+            val id = FocusSource.match(apps, windowClass, windowClass) ?: return null
+            return Focus(id, pidRaw?.trim()?.toLongOrNull()?.takeIf { it > 0 })
+        }
+    }
+}
+
+/** Niri Wayland compositor streams focus changes as JSON lines via `niri msg -j event-stream` (ADR-0046). */
+class NiriFocus(private val apps: List<LinuxApp>) : FocusSource {
+    override fun start(onChange: (Focus?) -> Unit): AutoCloseable? =
+        follow(listOf("niri", "msg", "-j", "event-stream"), onChange) { line ->
+            if ("WindowFocusChanged" in line || "WindowsChanged" in line) {
+                onChange(output("niri", "msg", "-j", "focused-window")?.let { focus(it, apps) })
+            }
+        }
+
+    override fun enable(): String = "Usage tracking on Niri needs the niri CLI on PATH. Open Organiza from your Niri session."
+
+    companion object {
+        private val APP_ID = Regex(""""app_id":\s*"([^"]*)"""")
+        private val PID = Regex(""""pid":\s*(\d+)""")
+
+        fun focus(json: String, apps: List<LinuxApp>): Focus? {
+            val appId = APP_ID.find(json)?.groupValues?.get(1).orEmpty()
+            val id = FocusSource.match(apps, appId, appId) ?: return null
             return Focus(id, PID.find(json)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 })
         }
     }

@@ -64,7 +64,7 @@ class ChatController(private val app: OrganizaCore) {
             val facts = app.usageFacts(stores)
             app.onAi {
                 val result = try {
-                    app.coach(GroqClient.CHAT_MODEL).chat(text, history, facts, stores.settings.text(Setting.ABOUT_ME).orEmpty())
+                    app.coach(chat = true).chat(text, history, facts, stores.settings.text(Setting.ABOUT_ME).orEmpty())
                 } catch (failure: RuntimeException) {
                     answer("The copilot could not answer: ${failure.javaClass.simpleName}")
                     return@onAi

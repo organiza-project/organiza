@@ -16,12 +16,27 @@ class FocusSourcesTest {
     @Test
     fun `the session is checked in order and the first supported source is used`() {
         assertIs<GnomeFocus>(FocusSource.forSession(mapOf("XDG_CURRENT_DESKTOP" to "ubuntu:GNOME", "XDG_SESSION_TYPE" to "wayland"), apps))
+        assertIs<GnomeFocus>(FocusSource.forSession(mapOf("XDG_CURRENT_DESKTOP" to "Ubuntu", "XDG_SESSION_TYPE" to "wayland"), apps))
         assertIs<GnomeFocus>(FocusSource.forSession(mapOf("XDG_CURRENT_DESKTOP" to "GNOME", "XDG_SESSION_TYPE" to "x11"), apps))
         assertIs<HyprlandFocus>(FocusSource.forSession(mapOf("HYPRLAND_INSTANCE_SIGNATURE" to "abc", "XDG_SESSION_TYPE" to "wayland"), apps))
         assertIs<SwayFocus>(FocusSource.forSession(mapOf("SWAYSOCK" to "/run/sway.sock", "XDG_SESSION_TYPE" to "wayland"), apps))
+        assertIs<NiriFocus>(FocusSource.forSession(mapOf("NIRI_SOCKET" to "/run/niri.sock", "XDG_SESSION_TYPE" to "wayland"), apps))
+        assertIs<KdeWaylandFocus>(FocusSource.forSession(mapOf("XDG_CURRENT_DESKTOP" to "KDE", "XDG_SESSION_TYPE" to "wayland"), apps))
         assertIs<X11Focus>(FocusSource.forSession(mapOf("XDG_CURRENT_DESKTOP" to "XFCE", "XDG_SESSION_TYPE" to "x11"), apps))
-        // KDE on Wayland has no source yet, so tracking says so instead of guessing.
-        assertNull(FocusSource.forSession(mapOf("XDG_CURRENT_DESKTOP" to "KDE", "XDG_SESSION_TYPE" to "wayland"), apps).start { })
+        assertNull(FocusSource.forSession(mapOf("XDG_CURRENT_DESKTOP" to "UNKNOWN", "XDG_SESSION_TYPE" to "wayland"), apps).start { })
+    }
+
+    @Test
+    fun `bundled GNOME extension declares support for Ubuntu 26_04 GNOME 50`() {
+        val metadata = checkNotNull(GnomeFocus.javaClass.getResourceAsStream("/gnome-extension/metadata.json")).bufferedReader().readText()
+        kotlin.test.assertTrue("\"50\"" in metadata, "GNOME 50 must be listed in shell-version")
+    }
+
+    @Test
+    fun `KDE Plasma Wayland and Niri resolve app id and pid`() {
+        assertEquals(Focus("org.gnome.Nautilus", 1234), KdeWaylandFocus.focus("org.gnome.Nautilus", "1234", apps))
+        assertEquals(Focus("code_code", 88), KdeWaylandFocus.focus("Code", "88", apps))
+        assertEquals(Focus("firefox", 777), NiriFocus.focus("""{"id":1,"title":"ignored","app_id":"firefox","pid":777}""", apps))
     }
 
     @Test

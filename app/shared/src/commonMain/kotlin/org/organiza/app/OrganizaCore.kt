@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit
 import org.organiza.ai.ApiKeyStore
 import org.organiza.ai.AiCoach
 import org.organiza.ai.AiResult
+import org.organiza.ai.AiVendor
 import org.organiza.ai.ApiKey
 import org.organiza.ai.GroqClient
 import org.organiza.ai.GroqEndpoint
@@ -210,6 +211,25 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
     val game by lazy { RpgController(this) }
     private var reminderIds: Set<String> = emptySet()
     var aiEndpoint: GroqEndpoint = GroqEndpoint.PRODUCTION
+
+    @Volatile var aiVendor: AiVendor = AiVendor.GROQ
+        private set
+
+    fun setAiVendor(vendor: AiVendor) = onStorageThread {
+        val active = storage ?: return@onStorageThread notSaved()
+        active.settings.setText(Setting.AI_VENDOR, vendor.name)
+        aiVendor = vendor
+        statusMessage = "AI provider set to ${vendor.displayName}"
+        refreshUi()
+    }
+
+    /** Creates an AI client for the selected vendor (preserving a debug test endpoint override when set). */
+    fun aiClient(chat: Boolean = false, modelOverride: String? = null): GroqClient {
+        val vendor = aiVendor
+        val endpoint = if (aiEndpoint != GroqEndpoint.PRODUCTION) aiEndpoint else GroqEndpoint.forVendor(vendor)
+        val model = modelOverride ?: if (chat) vendor.chatModel else vendor.defaultModel
+        return GroqClient(UrlConnectionTransport(), endpoint, model, vendor)
+    }
     // Delayed work: clearing a message, the next reconcile and the tamper check after a change.
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "organiza-timer").apply { isDaemon = true } }
     private var tick: ScheduledFuture<*>? = null
@@ -401,7 +421,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
 
     /** A dictated chat message: transcribed with the user's consent, then sent like a typed one. */
     fun chatDictated(samples: ShortArray, sampleRate: Int) = onAiThread {
-        val pipeline = VoicePipeline(apiKeys, GroqClient(UrlConnectionTransport(), aiEndpoint), Sanitizer())
+        val pipeline = VoicePipeline(apiKeys, aiClient(), Sanitizer())
         when (val result = pipeline.transcript(samples, sampleRate)) {
             is VoiceResult.Transcript -> if (result.text.isBlank()) statusMessage = "Voice: nothing heard" else chat.send(result.text)
             VoiceResult.Silent -> statusMessage = "Voice: nothing heard, nothing was sent"
@@ -446,7 +466,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
     fun handleSpeech(samples: ShortArray, sampleRate: Int) = onStorageThread {
         val known = storage?.habits?.active().orEmpty().map { it.name }
         onAiThread {
-            val pipeline = VoicePipeline(apiKeys, GroqClient(UrlConnectionTransport(), aiEndpoint), Sanitizer())
+            val pipeline = VoicePipeline(apiKeys, aiClient(), Sanitizer())
             val zone = ZoneId.systemDefault()
             show(pipeline.fromAudio(samples, sampleRate, clock.now().atZone(zone), known))
         }
@@ -709,6 +729,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
                 lockdown = session.current.blockList.allowOnly,
                 upcoming = upcoming,
                 hasApiKey = keySaved,
+                aiVendor = AiVendor.fromKey(active.settings.text(Setting.AI_VENDOR)).also { aiVendor = it },
                 voiceConsent = voiceConsent,
                 pendingCommand = pendingCommand?.let { "Heard: " + it.describe() },
                 message = statusMessage ?: storageProblem(),
@@ -886,7 +907,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
         }
     }
 
-    fun coach(model: String = GroqClient.DEFAULT_MODEL) = AiCoach(apiKeys, GroqClient(UrlConnectionTransport(), aiEndpoint, model), Sanitizer())
+    fun coach(model: String? = null, chat: Boolean = false) = AiCoach(apiKeys, aiClient(chat = chat, modelOverride = model), Sanitizer())
 
     fun hasApiKey(): Boolean = keySaved
 

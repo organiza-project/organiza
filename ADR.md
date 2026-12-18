@@ -1703,3 +1703,29 @@ unlinking, and the Screen Time metric lacked a start-of-day to end-of-day usage 
 ### Consequences
 Short-form feeds can be budgeted instead of strictly banned, Lockout stays focused on anti-bypass
 settings, and Metrics shows when usage rose through the day without extra telemetry or schema tables.
+
+## ADR-0046: Multi-vendor BYOK AI providers and broader Linux Wayland desktop tracking
+
+### Status
+Accepted, 2026-12-18. Amends ADR-0009, ADR-0024, and ADR-0025.
+
+### Context
+Organiza supported only Groq for BYOK AI, leaving users with free or paid keys from other vendors
+(Google Gemini, OpenRouter, Cerebras, Mistral, OpenAI, Anthropic Claude, DeepSeek, Together AI)
+unable to use the copilot. On Linux, Ubuntu 26.04 ships GNOME 50 Wayland-only (rejecting the
+extension capped at GNOME 49), and KDE Plasma Wayland / Niri sessions had no focus source.
+
+### Decision
+- **Multi-vendor AI (`AiVendor`):** `core/ai` adds an `AiVendor` enum covering free-tier and paid
+  vendors behind OpenAI-compatible chat completions and Anthropic's Messages API, keeping all
+  outbound prompts sanitized on-device and keys in the platform keystore. Voice transcription
+  continues to work on Whisper-capable vendors (Groq and OpenAI) and returns a clear typed
+  `AiFailure.VOICE_UNSUPPORTED` on chat-only vendors.
+- **Linux multi-DE Wayland tracking:** The bundled GNOME Shell extension declares support through
+  GNOME 50 (`45`–`50`). `FocusSource.forSession` recognizes GNOME/Ubuntu/Budgie/Pantheon, Hyprland,
+  Sway, Niri (`NiriFocus`), KDE Plasma Wayland (`KdeWaylandFocus`), and X11 fallback, and `Freezer`
+  protects modern Wayland compositors from being frozen.
+
+### Consequences
+Users can bring keys from 9 free or paid AI providers directly under Profile -> AI configuration,
+and Linux focus tracking works across Ubuntu 26.04 Wayland-only and major Linux desktop environments.

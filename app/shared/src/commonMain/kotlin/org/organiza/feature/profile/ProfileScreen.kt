@@ -115,7 +115,11 @@ fun ProfileScreen(ui: UiSnapshot, actions: Actions) {
             }
             Action(if (showBackend) "Hide backend settings" else "Backend settings", ButtonKind.TEXT) { showBackend = !showBackend }
             Rule()
-            SwitchRow("AI configuration", if (ui.hasApiKey) "AI key saved in the system keystore" else "Off. Add your own AI key to enable coaching", ui.hasApiKey || showKey) { on ->
+            SwitchRow(
+                "AI configuration",
+                if (ui.hasApiKey) "${ui.aiVendor.displayName} key saved in the system keystore" else "Off. Choose a free or paid AI provider and add your own key",
+                ui.hasApiKey || showKey,
+            ) { on ->
                 if (!on) {
                     showKey = false
                     if (ui.hasApiKey) actions.removeKey()

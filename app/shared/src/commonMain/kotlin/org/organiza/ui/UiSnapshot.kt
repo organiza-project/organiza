@@ -1,6 +1,7 @@
 package org.organiza.ui
 
 import androidx.compose.runtime.Immutable
+import org.organiza.ai.AiVendor
 import org.organiza.ai.ChatTurn
 import org.organiza.ai.CopilotAdvice
 import org.organiza.ai.SuggestedBlock
@@ -193,6 +194,7 @@ data class UiSnapshot(
     val widget: org.organiza.presentation.HomeWidget? = null,
     val account: AccountView = AccountView(),
     val hasApiKey: Boolean = false,
+    val aiVendor: AiVendor = AiVendor.GROQ,
     val voiceConsent: Boolean = false,
     val pendingCommand: String? = null,
     val message: String? = null,

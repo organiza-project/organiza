@@ -1,5 +1,6 @@
 package org.organiza.ui
 
+import org.organiza.ai.AiVendor
 import org.organiza.enforcement.ShortFormFeed
 import org.organiza.presentation.Permission
 import org.organiza.storage.FocusTier
@@ -73,6 +74,7 @@ interface Actions {
     // AI
     fun saveKey(key: String)
     fun removeKey()
+    fun setAiVendor(vendor: AiVendor) {}
     fun setVoiceConsent(on: Boolean)
     fun runCopilot()
     fun sendChat(text: String)

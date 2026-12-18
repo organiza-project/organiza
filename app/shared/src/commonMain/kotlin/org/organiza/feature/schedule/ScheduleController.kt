@@ -60,7 +60,7 @@ class ScheduleController(private val app: OrganizaCore) {
 
     fun dictated(samples: ShortArray, sampleRate: Int) = busy("Transcribing") {
         app.onAi {
-            val pipeline = VoicePipeline(app.keys, GroqClient(UrlConnectionTransport(), app.aiEndpoint), Sanitizer())
+            val pipeline = VoicePipeline(app.keys, app.aiClient(), Sanitizer())
             view = when (val result = pipeline.transcript(samples, sampleRate)) {
                 is VoiceResult.Transcript -> view.copy(source = result.text.take(MAX_TEXT), busy = null, status = null)
                 VoiceResult.Silent -> view.copy(busy = null, status = "Nothing heard, nothing was sent")

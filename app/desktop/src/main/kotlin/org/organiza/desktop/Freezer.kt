@@ -75,7 +75,8 @@ class Freezer(private val record: Path, private val signal: (String, List<Long>)
     companion object {
         // Stopping any of these would freeze the whole desktop.
         private val SESSION = setOf(
-            "gnome-shell", "xwayland", "xorg", "kwin_wayland", "kwin_x11", "hyprland", "sway", "systemd", "dbus-daemon",
+            "gnome-shell", "mutter", "xwayland", "xorg", "kwin_wayland", "kwin_x11", "plasmashell",
+            "hyprland", "sway", "niri", "cosmic-comp", "labwc", "wayfire", "systemd", "dbus-daemon",
             "explorer.exe", "dwm.exe", "csrss.exe", "winlogon.exe", "wininit.exe", "services.exe", "lsass.exe", "smss.exe",
             "svchost.exe", "sihost.exe", "ctfmon.exe", "fontdrvhost.exe", "applicationframehost.exe", "searchhost.exe",
             "startmenuexperiencehost.exe", "shellexperiencehost.exe", "textinputhost.exe",
