@@ -89,4 +89,75 @@ class DeviceSyncTest {
         Thread.sleep(8_000)
         assertEquals(4, relay.stored.values.sumOf { it.size })
     }
+
+    @Test
+    fun `auto-linking from account credentials syncs two devices without copying a device code`() {
+        val phone = device()
+        val laptop = device()
+        phone.addHabitPlan("Meditate", HabitPlan.DAILY)
+        eventually("phone habit saved") { phone.habits() == setOf("Meditate") }
+
+        phone.devices.autoLink("User@Example.com", "correct-horse-battery", "https://abc.supabase.co")
+        laptop.devices.autoLink("user@example.com", "correct-horse-battery", "https://abc.supabase.co/")
+        eventually("habit synced automatically without manual code") { laptop.habits() == setOf("Meditate") }
+    }
+
+    @Test
+    fun `syncing keeps the higher device XP and HP instead of the lower device`() {
+        val strong = device()
+        val weak = device()
+        // Strong device earns extra XP via focus session (local baseXp) + completed habit.
+        strong.addHabitPlan("Deep Work", HabitPlan.DAILY)
+        strong.markHabit("Deep Work", true)
+        strong.onStores { stores ->
+            val now = strong.clock.now()
+            stores.rpg.addTask("t1", org.organiza.storage.RpgKind.TODO, "Ship feature", now)
+            stores.rpg.complete("t1", now)
+            stores.rpg.log(org.organiza.storage.RpgReason.TODO, "t1", java.time.LocalDate.now(), 150, 0, now, "todo:t1")
+            // Local-only stayed-focused interventions contribute to baseXp on strong device.
+            val pkg = (org.organiza.domain.PackageName.parse("linux.google_chrome") as org.organiza.domain.Parsed.Valid).value
+            repeat(10) { i ->
+                stores.interventions.record(
+                    org.organiza.storage.StoredIntervention(
+                        sessionId = null,
+                        target = org.organiza.domain.port.BlockTarget.App(pkg),
+                        choice = org.organiza.storage.InterventionChoice.STAYED,
+                        reason = null,
+                        note = null,
+                        phraseId = null,
+                        pause = java.time.Duration.ofSeconds(10),
+                        passMinutes = null,
+                        strict = false,
+                        reflected = false,
+                        at = now.minusSeconds(i.toLong()),
+                    ),
+                )
+            }
+        }
+        strong.requestUiRefresh()
+        // Weak device took damage on its own.
+        weak.onStores { stores ->
+            val now = weak.clock.now()
+            stores.rpg.log(org.organiza.storage.RpgReason.HABIT_DOWN, null, java.time.LocalDate.now(), 0, -20, now.minusSeconds(60), "weak-loss")
+        }
+        weak.requestUiRefresh()
+        eventually("strong has more XP and HP than weak") {
+            val s = strong.uiState.value
+            val w = weak.uiState.value
+            (s.progression?.xp ?: 0) > (w.progression?.xp ?: 0) && s.rpg.hp > w.rpg.hp
+        }
+        val strongXp = strong.uiState.value.progression!!.xp
+        val strongHp = strong.uiState.value.rpg.hp
+
+        strong.devices.autoLink("hero@example.com", "passphrase-123", "https://abc.supabase.co")
+        weak.devices.autoLink("hero@example.com", "passphrase-123", "https://abc.supabase.co")
+
+        eventually("weak adopts strong device XP and HP") {
+            val w = weak.uiState.value
+            (w.progression?.xp ?: 0) >= strongXp && w.rpg.hp >= strongHp
+        }
+        // Strong device must not drop below its own XP or HP.
+        assertEquals(true, (strong.uiState.value.progression?.xp ?: 0) >= strongXp)
+        assertEquals(true, strong.uiState.value.rpg.hp >= strongHp)
+    }
 }

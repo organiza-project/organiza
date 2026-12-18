@@ -113,25 +113,30 @@ private fun DevicesBlock(account: AccountView, actions: Actions) {
     val colors = Theme.colors
     // The code is a secret, so it is never saved with the screen's state.
     var code by remember { mutableStateOf("") }
-    Txt("Usage across devices", Type.bodyStrong)
+    var showCodeTools by remember { mutableStateOf(false) }
+    Txt("Sync across devices", Type.bodyStrong)
     if (account.devicesLinked) {
         Txt(
-            if (account.otherDevices == 0) "On. No other device has reported today yet."
-            else "On. Daily limits count ${Format.count(account.otherDevices, "other device", "other devices")} today.",
+            if (account.otherDevices == 0) "Automatic sync is on. Sign in with this same account on your other devices to sync."
+            else "Automatic sync is on. Counting ${Format.count(account.otherDevices, "other device", "other devices")} today.",
             Type.small,
             colors.muted,
         )
         account.deviceSync?.let { Txt(it, Type.small, colors.muted) }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Action("Copy device code", ButtonKind.SECONDARY) { actions.shareDeviceCode() }
+            Action(if (showCodeTools) "Hide device code" else "Device code", ButtonKind.TEXT) { showCodeTools = !showCodeTools }
             Spacer(Modifier.width(8.dp))
             Action("Stop sharing", ButtonKind.TEXT) { actions.unlinkDevices() }
+        }
+        if (showCodeTools) {
+            Spacer(Modifier.height(6.dp))
+            Action("Copy device code", ButtonKind.SECONDARY) { actions.shareDeviceCode() }
         }
         return
     }
     Txt(
-        "Your habits, dailies, to-dos and XP match on every device, and daily limits count your time on all of them. Each device seals what it sends so only your devices can open it; the backend sees padded ciphertext.",
+        "Sign out and sign in once to sync automatically across all devices on this account, sealed end to end. Or link manually with a device code below.",
         Type.small,
         colors.muted,
     )

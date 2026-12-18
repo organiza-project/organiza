@@ -1647,3 +1647,33 @@ silenced it will hear habit reminders again once.
 - Blocking only the apps in the focus list: a habit is not about one app, and the push should
   reach someone already doing something else.
 - Pauses that cannot be skipped: against ADR-0016's mindful design, and easy to resent.
+
+## ADR-0044: Automatic account-derived E2EE linking, resilient sessions, and RPG sync rules
+
+### Status
+Accepted, 2026-12-18. Amends ADR-0028, ADR-0038, and ADR-0042.
+
+### Context
+Manual device-code copy/paste prevented devices from syncing until the person manually transferred a
+secret. On Linux, locked or transient keyring errors signed the user out unexpectedly. In RPG sync,
+local-only base XP and offline penalties could leave devices disagreeing or pulled toward the lower
+device's HP/XP, and fainting only dropped one level instead of restarting at level 1.
+
+### Decision
+- **Automatic E2EE linking:** On sign-in or sign-up, `DeviceLink.fromAccount(email, password, url)`
+  derives the 32-byte link secret on-device via PBKDF2-HMAC-SHA256 (`100,000` iterations) scoped to
+  the backend URL and normalized email. Both devices immediately share the same mailbox and AES-GCM
+  key without pasting a code; the backend still sees only padded ciphertext. Manual device codes
+  remain available as an override.
+- **Resilient Linux sessions:** `Keyring.get` distinguishes unavailable/locked keyring errors from
+  absent secrets. `SupabaseAuth` retries loading when the vault was unavailable, retries persisting
+  a rotated refresh token after a transient write error, and only clears the session on explicit
+  permanent token rejection (`invalid_grant`, `refresh_token_not_found`, etc.).
+- **RPG rules & sync:** Fainting at 0 HP resets total XP to 0 (Level 1) and refills health. Linked
+  devices also exchange sealed `Hero` snapshots (`xp`, `hp`, `at`) on the same padded relay channel;
+  a lower device logs a local-only (`local_sync:`) catch-up event so both devices converge to the
+  higher device's XP and HP without undoing newer local HP losses.
+
+### Consequences
+Signing into the same account on phone and desktop starts sealed sync immediately. Changing an
+account password requires either signing in again on each device or using a manual device code.

@@ -189,4 +189,57 @@ class SupabaseAuthTest {
         assertEquals(AuthState.SignedIn("sam@example.org"), auth.state())
         assertEquals(AuthResult.NOT_SUPPORTED, LocalOnlyAuth.deleteAccount())
     }
+
+    @Test
+    fun `a locked keyring retries on later calls instead of permanently signing out`() {
+        http.respond(200, session())
+        auth.signIn("sam@example.org", "pw")
+        var locked = true
+        val flakyVault = object : org.organiza.relay.SecretStore {
+            override fun put(name: String, value: ByteArray) = vault.put(name, value)
+            override fun get(name: String): ByteArray? = if (locked) throw RuntimeException("keyring locked") else vault.get(name)
+            override fun remove(name: String) = vault.remove(name)
+        }
+        val restarted = SupabaseAuth(http, config, flakyVault, clock)
+        assertEquals(AuthState.SignedOut, restarted.state())
+        locked = false
+        assertEquals(AuthState.SignedIn("sam@example.org"), restarted.state())
+    }
+
+    @Test
+    fun `a transient 403 without an invalid grant code keeps the session instead of signing out`() {
+        http.respond(200, session(expires = 1))
+        auth.signIn("sam@example.org", "pw")
+        clock.advance(Duration.ofMinutes(5))
+        http.respond(403, """{"msg":"temporarily blocked by proxy"}""")
+        assertNull(auth.accessToken())
+        assertEquals(AuthState.SignedIn("sam@example.org"), auth.state())
+    }
+
+    @Test
+    fun `a failed keyring write during refresh keeps the rotated token and retries persisting it`() {
+        var failPut = false
+        val flakyVault = object : org.organiza.relay.SecretStore {
+            override fun put(name: String, value: ByteArray) {
+                if (failPut) throw RuntimeException("keyring busy")
+                vault.put(name, value)
+            }
+            override fun get(name: String): ByteArray? = vault.get(name)
+            override fun remove(name: String) = vault.remove(name)
+        }
+        val resilient = SupabaseAuth(http, config, flakyVault, clock)
+        http.respond(200, session(expires = 1))
+        resilient.signIn("sam@example.org", "pw")
+        clock.advance(Duration.ofMinutes(5))
+        failPut = true
+        http.respond(200, session(access = "access-2", refresh = "refresh-2", expires = 3600))
+        assertEquals("access-2", resilient.accessToken())
+        failPut = false
+        // Next accessToken call retries persisting the rotated refresh-2 token.
+        assertEquals("access-2", resilient.accessToken())
+        val restarted = SupabaseAuth(http, config, vault, clock)
+        http.respond(200, session(access = "access-3", refresh = "refresh-3"))
+        assertEquals("access-3", restarted.accessToken())
+        assertEquals("""{"refresh_token":"refresh-2"}""", http.requests.last().body)
+    }
 }

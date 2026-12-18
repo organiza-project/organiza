@@ -73,7 +73,23 @@ class RpgController(private val app: OrganizaCore) {
         if (Rpg.hero(baseXp, entries).hp == 0) {
             val total = baseXp + entries.sumOf { it.xp }
             log(stores, RpgReason.FAINTED, null, today, Rpg.faint(total), "faint:$today:$total")
-            app.showMessage("You fainted. Health is full again, but you dropped a level")
+            app.showMessage("You fainted. Health is full again, and you restarted at level 1")
+        }
+    }
+
+    /**
+     * Adopts a synced peer device's higher XP and HP so linked devices converge to the bigger device (ADR-0044).
+     * Logs a `local_sync:` event skipped by SyncStore so it never echoes into an additive loop.
+     */
+    fun mergeHigherPeer(stores: OrganizaCore.Storage, baseXp: Int, peerXp: Int, peerHp: Int, peerAt: Long, today: LocalDate) {
+        val current = hero(stores, baseXp, emptyList())
+        val myXp = current.progression.xp
+        val myHp = current.hp
+        val xpDelta = (peerXp - myXp).coerceAtLeast(0)
+        val hpDelta = if (peerAt >= stores.rpg.latestLossAt()) (peerHp - myHp).coerceAtLeast(0) else 0
+        if (xpDelta > 0 || hpDelta > 0) {
+            val uid = "local_sync:$peerAt:$xpDelta:$hpDelta"
+            log(stores, RpgReason.HABIT_UP, null, today, RpgEntry(xp = xpDelta, hp = hpDelta), uid)
         }
     }
 

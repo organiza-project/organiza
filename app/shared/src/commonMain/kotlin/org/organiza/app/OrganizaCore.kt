@@ -647,20 +647,8 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
                     active.habits.results(habit.id, today.minusDays(HOME_DAYS), today.plusDays(1)),
                 )
             }
-            val allSessions = sessions
-            val stayed = active.interventions.between(Instant.EPOCH, now.plusSeconds(1)).count { it.choice == InterventionChoice.STAYED }
-            // Every habit's whole history, read once for XP, the longest streak and the widget's current one.
             val history = plans.map { input -> active.habits.results(input.id, LocalDate.EPOCH, today.plusDays(1)) }
-            val metDays = history.sumOf { results -> results.count { it.value } }
-            val streak = history.maxOfOrNull(::longestStreak) ?: 0
-            val facts = ProgressFacts(
-                habitDaysMet = metDays,
-                focusMinutes = allSessions.filter { it.state == SessionState.COMPLETED }
-                    .sumOf { Duration.between(it.start, it.finishedAt ?: it.end).toMinutes().coerceAtLeast(0) },
-                stayedFocused = stayed,
-                longestStreak = streak,
-                notesWritten = active.notes.count(),
-            )
+            val facts = progressFacts(active, sessions, history, now)
             val baseXp = Progression.xp(facts)
             game.settle(active, today, zone, baseXp)
             val hero = game.hero(active, baseXp, Progression.badges(facts))
@@ -670,7 +658,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
                 agendaToday = AgendaModel.build(now, zone, today, views, active.events.between(today.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant())),
                 agendaTomorrow = AgendaModel.build(now, zone, today.plusDays(1), views, active.events.between(today.plusDays(1).atStartOfDay(zone).toInstant(), today.plusDays(2).atStartOfDay(zone).toInstant())),
                 progression = progression,
-                week = FocusWeek.build(today, zone, allSessions),
+                week = FocusWeek.build(today, zone, sessions),
                 hub = hub.view(active, zone),
                 notes = journal.view(active, today, zone),
                 usage = usageReport.view(active, today, zone),
@@ -722,6 +710,30 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
 
     /** The installed app's name, or its package when it is not installed. */
     fun appLabel(app: PackageName): String = platform.appLabel(app)
+
+    internal fun baseXp(active: Storage, today: LocalDate, now: Instant): Int {
+        val history = active.habits.active().map { active.habits.results(it.id, LocalDate.EPOCH, today.plusDays(1)) }
+        return Progression.xp(progressFacts(active, active.sessions.inState(SessionState.COMPLETED), history, now))
+    }
+
+    private fun progressFacts(
+        active: Storage,
+        allSessions: List<org.organiza.storage.StoredSession>,
+        history: List<Map<LocalDate, Boolean>>,
+        now: Instant,
+    ): ProgressFacts {
+        val stayed = active.interventions.between(Instant.EPOCH, now.plusSeconds(1)).count { it.choice == InterventionChoice.STAYED }
+        val metDays = history.sumOf { results -> results.count { it.value } }
+        val streak = history.maxOfOrNull(::longestStreak) ?: 0
+        return ProgressFacts(
+            habitDaysMet = metDays,
+            focusMinutes = allSessions.filter { it.state == SessionState.COMPLETED }
+                .sumOf { Duration.between(it.start, it.finishedAt ?: it.end).toMinutes().coerceAtLeast(0) },
+            stayedFocused = stayed,
+            longestStreak = streak,
+            notesWritten = active.notes.count(),
+        )
+    }
 
     fun addHabit(name: String) = onStorageThread {
         if (name.isBlank()) return@onStorageThread

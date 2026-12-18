@@ -95,21 +95,26 @@ class SyncController(private val app: OrganizaCore) {
         }
     }
 
-    fun signIn(email: String, password: String) = authenticate("Signing in…") { backend.auth.signIn(email, password) }
+    fun signIn(email: String, password: String) = authenticate("Signing in…", email, password) { backend.auth.signIn(email, password) }
 
-    fun signUp(email: String, password: String) = authenticate("Creating your account…") { backend.auth.signUp(email, password) }
+    fun signUp(email: String, password: String) = authenticate("Creating your account…", email, password) { backend.auth.signUp(email, password) }
 
     // The result shows full-screen so it is impossible to miss, and also stays under the form after dismissing.
-    private fun authenticate(title: String, attempt: () -> AuthResult) {
+    private fun authenticate(title: String, email: String, password: String, attempt: () -> AuthResult) {
         auth = null
         authOverlayDismissed = false
         authBusyTitle = title
         onNetwork {
             try {
-                auth = try {
+                val outcome = try {
                     attempt()
                 } catch (_: RuntimeException) {
                     AuthResult.UNAVAILABLE
+                }
+                auth = outcome
+                if (outcome == AuthResult.SIGNED_IN) {
+                    val url = (backend.sync.backend as? BackendConfig.Supabase)?.url.orEmpty()
+                    app.devices.autoLink(email, password, url)
                 }
             } finally {
                 authBusyTitle = null

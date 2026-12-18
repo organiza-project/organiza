@@ -33,10 +33,7 @@ public object Rpg {
     /** Health after [entries], starting full and kept between 0 and [max]. */
     public fun hp(entries: List<RpgEntry>, max: Int): Int = entries.fold(max) { hp, entry -> (hp + entry.hp).coerceIn(0, max) }
 
-    public fun faint(totalXp: Int): RpgEntry {
-        val floor = Progression.startOf((Progression.level(totalXp) - 1).coerceAtLeast(1))
-        return RpgEntry(xp = -(totalXp - floor), hp = FULL)
-    }
+    public fun faint(totalXp: Int): RpgEntry = RpgEntry(xp = -totalXp.coerceAtLeast(0), hp = FULL)
 
     /** Damage for each day from [from] up to, not including, [until]: undone dailies, then broken blocks. */
     public fun missed(from: LocalDate, until: LocalDate, dailies: List<DailyInput>, brokenBlocks: Map<LocalDate, Int>): List<Pair<LocalDate, RpgEntry>> =

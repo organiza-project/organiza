@@ -79,10 +79,16 @@ public class SupabaseAuth(
 ) : AuthRepository {
     private class Session(val email: String, val refresh: String, val access: String?, val expires: Instant)
 
-    private var session: Session? = loadStored()
+    private var session: Session? = null
+    private var loaded: Boolean = false
+    private var dirty: Boolean = false
+
+    init {
+        ensureLoaded()
+    }
 
     @Synchronized
-    override fun state(): AuthState = session?.let { AuthState.SignedIn(it.email) } ?: AuthState.SignedOut
+    override fun state(): AuthState = ensureLoaded()?.let { AuthState.SignedIn(it.email) } ?: AuthState.SignedOut
 
     @Synchronized
     override fun signUp(email: String, password: String): AuthResult = credentials("signup", email, password)
@@ -93,7 +99,7 @@ public class SupabaseAuth(
 
     @Synchronized
     override fun signOut() {
-        val access = session?.access
+        val access = ensureLoaded()?.access
         forget()
         if (access == null) return
         try {
@@ -105,7 +111,8 @@ public class SupabaseAuth(
 
     @Synchronized
     override fun accessToken(): String? {
-        val current = session ?: return null
+        val current = ensureLoaded() ?: return null
+        if (dirty) persist(current)
         if (current.access != null && clock.now().isBefore(current.expires.minus(REFRESH_MARGIN))) return current.access
         val reply = try {
             transport.post(auth("token?grant_type=refresh_token"), headers(), buildJsonObject { put("refresh_token", current.refresh) }.toString())
@@ -113,14 +120,14 @@ public class SupabaseAuth(
             return null
         }
         if (reply.status in SUCCESS) return keep(reply)?.access
-        // Only a refused token ends the session; a rate limit (429) or a timeout (408) is tried again later.
-        if (reply.status in REFUSED_TOKEN) forget()
+        // Only an explicit permanent token rejection signs the person out; transient 401/403/408/429 keep the session.
+        if (isPermanentTokenRejection(reply)) forget()
         return null
     }
 
     @Synchronized
     override fun deleteAccount(): AuthResult {
-        val token = accessToken() ?: return if (session == null) AuthResult.NOT_SUPPORTED else AuthResult.UNAVAILABLE
+        val token = accessToken() ?: return if (ensureLoaded() == null) AuthResult.NOT_SUPPORTED else AuthResult.UNAVAILABLE
         val reply = try {
             transport.post("${config.url}/rest/v1/rpc/delete_account", headers() + ("Authorization" to "Bearer $token"), "{}")
         } catch (_: IOException) {
@@ -156,17 +163,51 @@ public class SupabaseAuth(
         val email = ((json["user"] as? JsonObject)?.get("email")).text() ?: return null
         val fresh = Session(email, refresh, access, clock.now().plusSeconds(lifetime))
         session = fresh
-        vault.put(VAULT_NAME, buildJsonObject {
-            put("url", config.url)
-            put("email", email)
-            put("refresh", refresh)
-        }.toString().toByteArray())
+        loaded = true
+        persist(fresh)
         return fresh
+    }
+
+    private fun persist(fresh: Session) {
+        try {
+            vault.put(VAULT_NAME, buildJsonObject {
+                put("url", config.url)
+                put("email", fresh.email)
+                put("refresh", fresh.refresh)
+            }.toString().toByteArray())
+            dirty = false
+        } catch (_: RuntimeException) {
+            // Keep the rotated refresh token in memory and retry persisting on the next accessToken() call.
+            dirty = true
+        }
     }
 
     private fun forget() {
         session = null
-        vault.remove(VAULT_NAME)
+        loaded = true
+        dirty = false
+        runCatching { vault.remove(VAULT_NAME) }
+    }
+
+    private fun ensureLoaded(): Session? {
+        if (session == null && !loaded) {
+            try {
+                session = loadStored()
+                loaded = true
+            } catch (_: RuntimeException) {
+                // Vault temporarily unavailable (e.g. locked Linux keyring); retry next time instead of signing out.
+            }
+        }
+        return session
+    }
+
+    private fun isPermanentTokenRejection(reply: HttpReply): Boolean {
+        if (reply.status !in REFUSED_TOKEN) return false
+        val json = parse(reply.body)
+        val code = (json?.get("error_code").text() ?: json?.get("error").text())?.lowercase()
+        if (code in PERMANENT_TOKEN_ERRORS) return true
+        val msg = (json?.get("msg").text() ?: json?.get("error_description").text() ?: reply.body).lowercase()
+        return reply.status == 400 && ("invalid refresh token" in msg || "already used" in msg)
     }
 
     private fun loadStored(): Session? {
@@ -208,6 +249,13 @@ public class SupabaseAuth(
         const val VAULT_NAME = "sync_session"
         val SUCCESS = 200..299
         val REFUSED_TOKEN = setOf(400, 401, 403)
+        val PERMANENT_TOKEN_ERRORS = setOf(
+            "invalid_grant",
+            "refresh_token_not_found",
+            "refresh_token_already_used",
+            "session_not_found",
+            "bad_jwt",
+        )
         val REFRESH_MARGIN: Duration = Duration.ofSeconds(60)
     }
 }

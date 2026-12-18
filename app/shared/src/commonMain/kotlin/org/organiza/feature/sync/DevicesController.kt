@@ -13,6 +13,7 @@ import org.organiza.domain.PackageName
 import org.organiza.sync.AuthState
 import org.organiza.sync.DeviceLink
 import org.organiza.sync.DeviceUsage
+import org.organiza.sync.HeroSnapshot
 import org.organiza.sync.SharedChange
 import org.organiza.storage.SyncChange
 
@@ -57,6 +58,24 @@ class DevicesController(private val app: OrganizaCore) {
 
     fun code(): String? = link()?.code
 
+    /**
+     * Automatically derives and activates an E2EE link from account credentials on sign-in (ADR-0044),
+     * so devices signed into the same account sync immediately without copying a code.
+     */
+    fun autoLink(email: String, password: String, backendUrl: String) {
+        if (linked) {
+            network.execute(::run)
+            return
+        }
+        val link = DeviceLink.fromAccount(email, password, backendUrl)
+        secrets.put(SECRET, link.code.toByteArray())
+        current = link
+        loaded = true
+        prefs.put(mapOf(CURSOR to null, POSTED to null, USAGE_AT to null, RESENT to null))
+        exchange = null
+        network.execute(::run)
+    }
+
     /** Joins the devices behind [code], or starts a new set when it is blank. */
     fun link(code: String) {
         val link = if (code.isBlank()) DeviceLink.create() else DeviceLink.fromCode(code) ?: return app.showMessage("That is not a device code from Organiza")
@@ -99,6 +118,8 @@ class DevicesController(private val app: OrganizaCore) {
         app.platform.log("device usage exchange failed: ${failure.javaClass.simpleName}")
     }
 
+    @Volatile private var lastSharedHero: Pair<Int, Int>? = null
+
     private fun exchangeNow() {
         val backend = app.sync.backend
         val relay = backend.sync.relay()
@@ -126,7 +147,9 @@ class DevicesController(private val app: OrganizaCore) {
                 days.associateWith { app.usageReport.mine(it, today, ZoneId.systemDefault(), saved) }.filterValues { it.isNotEmpty() }
             }
             val changes = stores.sync.changes(now, everything = resend)
-            network.execute { trade(usage, today, reports.takeIf { usageDue }, changes, resend, stores) }
+            val hero = app.game.hero(stores, app.baseXp(stores, today, app.clock.now()), emptyList())
+            val heroState = hero.progression.xp to hero.hp
+            network.execute { trade(usage, today, reports.takeIf { usageDue }, changes, heroState, resend, stores) }
         }
     }
 
@@ -135,6 +158,7 @@ class DevicesController(private val app: OrganizaCore) {
         today: LocalDate,
         reports: Map<LocalDate, List<DeviceAppMinutes>>?,
         changes: List<SyncChange>,
+        heroState: Pair<Int, Int>,
         resent: Boolean,
         stores: OrganizaCore.Storage,
     ) {
@@ -143,17 +167,34 @@ class DevicesController(private val app: OrganizaCore) {
                 reports.forEach { (day, apps) -> usage.post(day, apps.associate { it.app to it.minutes }, apps.associate { it.app to it.category }) }
                 prefs.put(mapOf(POSTED to today.toString(), USAGE_AT to app.clock.now().toEpochMilli().toString()))
             }
-            if (changes.isNotEmpty()) {
-                usage.share(changes.map { SharedChange(it.key, it.at, it.fields) })
-                app.onStores { stores.sync.sent(changes) }
+            val sendHero = if (changes.isNotEmpty() || resent || (lastSharedHero != null && lastSharedHero != heroState)) {
+                HeroSnapshot(heroState.first, heroState.second, app.clock.now().toEpochMilli())
+            } else {
+                null
+            }
+            if (changes.isNotEmpty() || sendHero != null) {
+                usage.share(changes.map { SharedChange(it.key, it.at, it.fields) }, sendHero)
+                if (changes.isNotEmpty()) app.onStores { stores.sync.sent(changes) }
+                lastSharedHero = heroState
             }
             if (resent) prefs.put(mapOf(RESENT to app.clock.now().toEpochMilli().toString()))
             val received = usage.pull()
             prefs.put(mapOf(CURSOR to usage.cursor.toString()))
             val arrived = usage.takeChanges()
-            if (arrived.isNotEmpty()) {
+            val arrivedHero = usage.takeHero()
+            if (arrived.isNotEmpty() || arrivedHero.isNotEmpty()) {
                 app.onStores {
-                    stores.sync.apply(arrived.map { SyncChange(it.key, it.at, it.fields) })
+                    val nowInstant = app.clock.now()
+                    val before = app.game.hero(stores, app.baseXp(stores, today, nowInstant), emptyList())
+                    val peerFainted = arrived.any { it.key.startsWith("rpg_event/") && it.fields?.getOrNull(1) == "fainted" }
+                    if (arrived.isNotEmpty()) stores.sync.apply(arrived.map { SyncChange(it.key, it.at, it.fields) })
+                    if (!peerFainted && arrivedHero.isNotEmpty()) {
+                        val baseXp = app.baseXp(stores, today, nowInstant)
+                        val targetXp = (arrivedHero.map { it.xp } + before.progression.xp).max()
+                        val targetHp = (arrivedHero.map { it.hp } + before.hp).max()
+                        val peerAt = maxOf(arrivedHero.maxOf { it.at }, nowInstant.toEpochMilli())
+                        app.game.mergeHigherPeer(stores, baseXp, targetXp, targetHp, peerAt, today)
+                    }
                     app.rescheduleReminders()
                     app.requestUiRefresh()
                 }

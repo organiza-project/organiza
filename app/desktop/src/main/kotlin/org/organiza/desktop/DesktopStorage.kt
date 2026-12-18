@@ -69,7 +69,10 @@ class Keyring(private val env: Map<String, String> = emptyMap()) : SecretStore {
         run("store", name, value.toHex()) ?: throw StorageUnavailable("The keyring did not store the key.")
     }
 
-    override fun get(name: String): ByteArray? = run("lookup", name, "")?.trim()?.takeIf(String::isNotEmpty)?.fromHex()
+    override fun get(name: String): ByteArray? {
+        val out = run("lookup", name, "") ?: throw StorageUnavailable("The keyring could not be reached.")
+        return out.trim().takeIf(String::isNotEmpty)?.fromHex()
+    }
 
     override fun remove(name: String) {
         run("clear", name, "")

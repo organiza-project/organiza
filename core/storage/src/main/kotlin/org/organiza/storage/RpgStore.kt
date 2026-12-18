@@ -63,4 +63,8 @@ public class RpgStore(private val db: Database) {
     public fun entries(): List<Pair<Int, Int>> =
         // By time, so synced devices apply events in the same order; then in the order they were logged here.
         db.query("SELECT xp, hp FROM rpg_event ORDER BY at_ms, id") { row -> (row.long(0) ?: 0).toInt() to (row.long(1) ?: 0).toInt() }
+
+    /** Timestamp in epoch ms of the latest HP loss event on this device, or 0 if none. */
+    public fun latestLossAt(): Long =
+        db.query("SELECT MAX(at_ms) FROM rpg_event WHERE hp < 0") { row -> row.long(0) ?: 0L }.singleOrNull() ?: 0L
 }

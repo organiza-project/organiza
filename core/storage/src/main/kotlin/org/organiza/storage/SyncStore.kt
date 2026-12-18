@@ -91,7 +91,8 @@ public class SyncStore(private val db: Database) {
 
     private fun records(): Map<String, List<String?>> = tables.flatMap { table ->
         val columns = (table.keys + table.columns.map { it.first }).joinToString()
-        db.query("SELECT $columns FROM ${table.name} WHERE ${table.keys.joinToString(" AND ") { "$it IS NOT NULL" }}") { row ->
+        val extra = if (table.name == "rpg_event") " AND uid NOT LIKE 'local_sync:%'" else ""
+        db.query("SELECT $columns FROM ${table.name} WHERE ${table.keys.joinToString(" AND ") { "$it IS NOT NULL" }}$extra") { row ->
             val keys = table.keys.indices.map { row.string(it).orEmpty() }
             val fields = table.columns.mapIndexed { index, (_, integer) ->
                 val at = table.keys.size + index

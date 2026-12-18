@@ -3,6 +3,8 @@ package org.organiza.sync
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.util.Base64
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -10,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -41,9 +44,16 @@ public class DeviceLink private constructor(private val secret: ByteArray) {
     private fun sealPadded(json: ByteArray): ByteArray =
         RelayCrypto.seal(key, json + ByteArray((BLOCK - json.size % BLOCK) % BLOCK) { ' '.code.toByte() }, associated)
 
-    private fun encode(device: String, changes: List<SharedChange>): ByteArray = buildJsonObject {
+    private fun encode(device: String, changes: List<SharedChange>, hero: HeroSnapshot? = null): ByteArray = buildJsonObject {
         put("type", CHANGES)
         put("device", device)
+        hero?.let { h ->
+            putJsonObject("hero") {
+                put("xp", h.xp)
+                put("hp", h.hp)
+                put("at", h.at)
+            }
+        }
         put(
             "changes",
             JsonArray(
@@ -55,17 +65,20 @@ public class DeviceLink private constructor(private val secret: ByteArray) {
     }.toString().toByteArray()
 
     /** Changes to habits and tasks (ADR-0042), in as many sealed messages as they need, each padded like a report. */
-    internal fun seal(device: String, changes: List<SharedChange>): List<ByteArray> {
+    internal fun seal(device: String, changes: List<SharedChange>, hero: HeroSnapshot? = null): List<ByteArray> {
         val messages = mutableListOf<ByteArray>()
         var batch = mutableListOf<SharedChange>()
         for (change in changes) {
-            if (batch.isNotEmpty() && encode(device, batch + change).size > MAX_PLAIN) {
-                messages += sealPadded(encode(device, batch))
+            val h = if (messages.isEmpty()) hero else null
+            if (batch.isNotEmpty() && encode(device, batch + change, h).size > MAX_PLAIN) {
+                messages += sealPadded(encode(device, batch, h))
                 batch = mutableListOf()
             }
             batch += change
         }
-        if (batch.isNotEmpty()) messages += sealPadded(encode(device, batch))
+        if (batch.isNotEmpty() || (messages.isEmpty() && hero != null)) {
+            messages += sealPadded(encode(device, batch, if (messages.isEmpty()) hero else null))
+        }
         return messages
     }
 
@@ -74,20 +87,30 @@ public class DeviceLink private constructor(private val secret: ByteArray) {
         val plain = RelayCrypto.open(key, data, associated) ?: return null
         return try {
             val root = Json.parseToJsonElement(plain.decodeToString()) as JsonObject
-            if ((root["type"] as? JsonPrimitive)?.content == CHANGES) {
-                Sealed.Changes(
-                    (root["device"] as JsonPrimitive).content,
-                    (root["changes"] as JsonArray).map { item ->
-                        val (key, at, fields) = item as JsonArray
-                        SharedChange(
-                            (key as JsonPrimitive).content,
-                            (at as JsonPrimitive).long,
-                            (fields as? JsonArray)?.map { (it as JsonPrimitive).contentOrNull },
+            when ((root["type"] as? JsonPrimitive)?.content) {
+                CHANGES -> {
+                    val heroObj = root["hero"] as? JsonObject
+                    val hero = heroObj?.let { h ->
+                        HeroSnapshot(
+                            (h["xp"] as JsonPrimitive).int,
+                            (h["hp"] as JsonPrimitive).int,
+                            (h["at"] as JsonPrimitive).long,
                         )
-                    },
-                )
-            } else {
-                open(root)
+                    }
+                    Sealed.Changes(
+                        (root["device"] as JsonPrimitive).content,
+                        (root["changes"] as JsonArray).map { item ->
+                            val (key, at, fields) = item as JsonArray
+                            SharedChange(
+                                (key as JsonPrimitive).content,
+                                (at as JsonPrimitive).long,
+                                (fields as? JsonArray)?.map { (it as JsonPrimitive).contentOrNull },
+                            )
+                        },
+                        hero,
+                    )
+                }
+                else -> open(root)
             }
         } catch (_: IllegalArgumentException) {
             null
@@ -136,8 +159,24 @@ public class DeviceLink private constructor(private val secret: ByteArray) {
         private const val BLOCK = 1024
         private const val MAX_PLAIN = 7 * BLOCK
         private const val CHANGES = "changes"
+        private const val KDF_ITERATIONS = 100_000
 
         public fun create(): DeviceLink = DeviceLink(RelayCrypto.randomBytes(KEY_BYTES))
+
+        /**
+         * Derives a deterministic E2EE link secret on-device from the account credentials (ADR-0044),
+         * so signing in on a second device links automatically without pasting a device code.
+         */
+        public fun fromAccount(email: String, password: String, backendUrl: String): DeviceLink {
+            val salt = "organiza-auto-link-v1:${backendUrl.trim().trimEnd('/').lowercase()}:${email.trim().lowercase()}".toByteArray()
+            val spec = PBEKeySpec(password.toCharArray(), salt, KDF_ITERATIONS, KEY_BYTES * 8)
+            val secret = try {
+                SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            } finally {
+                spec.clearPassword()
+            }
+            return DeviceLink(secret)
+        }
 
         /** The link a code from another device carries, or null when it is not one. */
         public fun fromCode(code: String): DeviceLink? {
@@ -152,10 +191,13 @@ public class DeviceLink private constructor(private val secret: ByteArray) {
     }
 }
 
-/** What a sealed message holds: a day's usage, or changes to habits and tasks. */
+/** Hero XP and HP snapshot carried inside a sealed changes envelope (ADR-0044). */
+public data class HeroSnapshot(val xp: Int, val hp: Int, val at: Long)
+
+/** What a sealed message holds: a day's usage, or changes to habits and tasks (with optional hero stats). */
 public sealed interface Sealed {
-    /** A batch of [SharedChange]s from [device]. */
-    public data class Changes(val device: String, val changes: List<SharedChange>) : Sealed
+    /** A batch of [SharedChange]s from [device], optionally carrying [hero] XP/HP stats. */
+    public data class Changes(val device: String, val changes: List<SharedChange>, val hero: HeroSnapshot? = null) : Sealed
 }
 
 /** One device's minutes per app for one day, apps named in lower case so every OS agrees. */
@@ -196,17 +238,22 @@ public class DeviceUsage(
         relay.append(link.mailboxId, link.seal(report))
     }
 
-    /** Sends [changes] to the other devices. Throws [java.io.IOException] when the relay cannot be reached. */
+    /** Sends [changes] (and optional [hero] XP/HP snapshot) to the other devices. Throws [java.io.IOException] when unreachable. */
     @Synchronized
-    public fun share(changes: List<SharedChange>) {
-        link.seal(self, changes).forEach { relay.append(link.mailboxId, it) }
+    public fun share(changes: List<SharedChange>, hero: HeroSnapshot? = null) {
+        link.seal(self, changes, hero).forEach { relay.append(link.mailboxId, it) }
     }
 
     /** Changes from the other devices that arrived since the last call, oldest first. */
     @Synchronized
     public fun takeChanges(): List<SharedChange> = arrived.toList().also { arrived.clear() }
 
+    /** Hero snapshots from other devices that arrived since the last call. */
+    @Synchronized
+    public fun takeHero(): List<HeroSnapshot> = arrivedHero.toList().also { arrivedHero.clear() }
+
     private val arrived = mutableListOf<SharedChange>()
+    private val arrivedHero = mutableListOf<HeroSnapshot>()
 
     /** Every other device heard from since this exchange started. */
     public val seen: Set<String> get() = synchronized(this) { heard.toSet() }
@@ -227,7 +274,11 @@ public class DeviceUsage(
                 cursor = maxOf(cursor, message.cursor)
                 val sealed = link.openAny(message.data) ?: continue
                 if (sealed is Sealed.Changes) {
-                    if (sealed.device != self) arrived += sealed.changes.also { heard += sealed.device }
+                    if (sealed.device != self) {
+                        arrived += sealed.changes
+                        sealed.hero?.let { arrivedHero += it }
+                        heard += sealed.device
+                    }
                     continue
                 }
                 val report = (sealed as DeviceReport).takeIf { it.device != self } ?: continue

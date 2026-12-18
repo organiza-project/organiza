@@ -25,11 +25,14 @@ class RpgTest {
     }
 
     @Test
-    fun `fainting refills health and drops to the start of the previous level`() {
-        // 350 XP is level 4 (starts at 240), so the hero falls to level 3, which starts at 140.
-        assertEquals(RpgEntry(xp = -210, hp = Rpg.FULL), Rpg.faint(totalXp = 350))
+    fun `fainting refills health and restarts at level 1`() {
+        assertEquals(RpgEntry(xp = -350, hp = Rpg.FULL), Rpg.faint(totalXp = 350))
         assertEquals(RpgEntry(xp = -40, hp = Rpg.FULL), Rpg.faint(totalXp = 40))
-        assertEquals(51, Rpg.hp(List(10) { Rpg.MISSED_DAILY } + Rpg.faint(350), 51))
+        assertEquals(50, Rpg.hp(List(10) { Rpg.MISSED_DAILY } + Rpg.faint(350), 50))
+        val after = Rpg.hero(baseXp = 350, entries = List(10) { Rpg.MISSED_DAILY } + Rpg.faint(350))
+        assertEquals(1, after.progression.level)
+        assertEquals(0, after.progression.xp)
+        assertEquals(50, after.hp)
     }
 
     @Test
