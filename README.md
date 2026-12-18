@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/organiza-project/organiza/actions/workflows/ci.yml"><img src="https://github.com/organiza-project/organiza/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0a0a0a" alt="MIT licence"></a>
-  <a href="https://github.com/organiza-project/organiza/releases"><img src="https://img.shields.io/badge/version-1.1.0-1d5fbf" alt="Version 1.1.0"></a>
+  <a href="https://github.com/organiza-project/organiza/releases"><img src="https://img.shields.io/badge/version-1.2.0-1d5fbf" alt="Version 1.2.0"></a>
   <img src="https://img.shields.io/badge/platforms-Android%20%C2%B7%20Linux%20%C2%B7%20Windows-5f6368" alt="Android, Linux and Windows">
 </p>
 
@@ -33,7 +33,7 @@ wall: a screen that says no until you find the toggle that says yes.
 | **What leaves the device** | Usage, sites, habits, for their analytics | Nothing by default. Opt-in: sealed minutes per app and habits, readable only by your own devices |
 | **How a block feels** | A wall, or a button that skips it | The Stoic Pause: a breath, a reason, a phrase typed word by word, then a time limit you choose |
 | **Enforcement** | Often an overlay that is easy to dismiss | OS-level: the Android accessibility service and a local DNS filter; on the desktop the blocked app is frozen behind a full-screen pause |
-| **AI** | Their model, your data | Bring your own Groq key; prompts are scrubbed on the device first |
+| **AI** | Their model, your data | Bring your own key (Groq, Gemini, OpenRouter, Cerebras, Mistral, OpenAI, Claude, DeepSeek, Together); prompts are scrubbed on the device first |
 | **Backend** | Theirs, required | None, the hosted one, or your own in five minutes with Docker |
 | **Source** | Closed | MIT, every line |
 
@@ -73,28 +73,35 @@ when your mind was clear ([ADR-0005](ADR.md), [ADR-0016](ADR.md)).
 - **The Stoic Pause.** A blocked app gets a breathing pause, a question about what you need it
   for, and one of the app's own phrases to type. Each override on the same day makes the next
   pause longer. Every choice is logged on the device, so you can see when and why focus broke.
-- **Focus sessions** block apps, websites and short video feeds, started by hand or from calendar
+- **Focus sessions** block apps, websites and short video feeds (Instagram Reels, YouTube Shorts,
+  Facebook Reels — full block or daily minute budget), started by hand or from calendar
   events tagged `#focus` or `#deepwork`. Strict sessions ask for longer phrases.
 - **Daily limits** lock an app for the rest of the day once its time is used, with or without a
   session. Limits can count all your devices: a two hour limit on Discord is two hours across your
   phone, laptop and PC ([ADR-0028](ADR.md)).
-- **Habits as a role-playing game.** Habits, dailies and to-dos earn experience and keep streaks.
-  Reminders change their words each day, come back two hours later while a habit is still open, and
-  watch your streak ([ADR-0043](ADR.md)).
+- **Habits as a role-playing game.** Habits, dailies and to-dos can be edited or removed any time,
+  earn experience, keep streaks, and send coaching reminders for both habits and dailies. An
+  interactive Android home widget lets you check off habits, dailies and to-dos straight from your
+  home screen ([ADR-0043](ADR.md)).
 - **Habit pauses.** Optional, and off unless you choose it: while a habit is still open, the phone
   pauses at its reminder and twice a day at random until you tick one off, put it off, or skip it
   after ten seconds ([ADR-0043](ADR.md)).
-- **Every device in step.** Habits, dailies, to-dos and your level sync between your own linked
-  devices, sealed end to end like usage ([ADR-0042](ADR.md)).
+- **Every device in step.** Signing in with the same account automatically links your devices with
+  end-to-end encryption — no manual code copy/paste needed. Habits, dailies, to-dos, usage and the
+  higher device's level/HP stay in sync ([ADR-0042](ADR.md), [ADR-0044](ADR.md)).
 - **Notes.** A journal and reminders, typed or dictated, by day and subject. The AI reads a note
   only when you ask it to organize that one note ([ADR-0030](ADR.md)).
-- **Screen time report.** Where your time went over a day, a week, a month or any range, by category
-  and app, from all your devices on any one of them ([ADR-0031](ADR.md)).
-- **Lockout.** Optional, and off unless you choose it: removing a limit, turning off a blocker or ending
-  a session early first asks you to type a short essay, letter by letter, no pasting ([ADR-0032](ADR.md)).
+- **Screen time report.** Where your time went over a day, a week, a month or any range — including
+  an intra-day `00:00`–`24:00` usage trend graph — by category and app, from all your devices on any
+  one of them ([ADR-0031](ADR.md), [ADR-0045](ADR.md)).
+- **Lockout.** Optional, and off unless you choose it: guards weakening your rules (unblocking an
+  app/site or loosening/removing a usage limit) by asking you to type a short essay letter by
+  letter, no pasting ([ADR-0032](ADR.md), [ADR-0045](ADR.md)).
 - **AI copilot on your key.** A guide to organizing your life and reaching your goals, tailored by an
-  About me you write. With a free Groq key it suggests weekly focus blocks and habit tips, and turns a timetable photo or a spoken command into sessions. Your hardest hours are
-  worked out on the device, with or without it ([ADR-0017](ADR.md)).
+  About me you write. Works with nine free and paid BYOK providers (Groq, Google Gemini, OpenRouter,
+  Cerebras, Mistral, OpenAI, Anthropic Claude, DeepSeek, Together AI) to suggest weekly focus blocks
+  and habit tips, and turns a timetable photo or spoken command into sessions. Your hardest hours
+  are worked out on the device, with or without it ([ADR-0017](ADR.md), [ADR-0046](ADR.md)).
 
 ## Platform support
 
@@ -110,15 +117,15 @@ when your mind was clear ([ADR-0005](ADR.md), [ADR-0016](ADR.md)).
 | Notes with reminders | ✓ | ✓ | ✓ |
 | Screen time by range and category, all devices | ✓ | ✓ | ✓ |
 | Lockout for loosening rules | ✓ | ✓ | ✓ |
-| AI copilot (bring your own Groq key) | ✓ | ✓ | ✓ |
+| AI copilot (9 BYOK providers) | ✓ | ✓ | ✓ |
 | Voice commands | ✓ | ✓ | ✓ |
 | Website blocking | ✓ <sup>2</sup> | | |
-| Reels and Shorts feed blocking | ✓ | | |
+| Reels & Shorts blocking and daily limits | ✓ | | |
 | Uninstall protection | ✓ | | |
 | Tray, start at login | | ✓ | ✓ |
 
-<sup>1</sup> GNOME (through a small shell extension), Hyprland, Sway and X11. KDE on Wayland is not
-supported yet.
+<sup>1</sup> Auto-detects Wayland and X11 sessions across GNOME 45–50 (Ubuntu 26.04 ready), KDE Plasma
+Wayland, Hyprland, Sway, Niri and X11.
 <sup>2</sup> A local DNS filter on the phone; no traffic leaves through it. The desktop needs a
 privileged helper for this, which is not built yet.
 
@@ -146,19 +153,21 @@ install.
 
 ### Linux (`.deb`)
 
-Ubuntu, Debian and their derivatives, on GNOME, Hyprland, Sway or an X11 desktop.
+Ubuntu, Debian and their derivatives, on GNOME (45–50, Wayland or X11), KDE Plasma Wayland,
+Hyprland, Sway, Niri or X11.
 
 ```bash
-sudo apt install ./organiza_1.1.0-1_amd64.deb
+sudo apt install ./organiza_1.2.0-1_amd64.deb
 ```
 
 Open Organiza from the app grid and allow usage tracking. On GNOME this installs a small shell
 extension, which starts after you log out and back in once. The tray icon on GNOME needs the
-AppIndicator extension, which Ubuntu includes.
+AppIndicator extension, which Ubuntu includes. See [`docs/LINUX_PACKAGING_PLAN.md`](docs/LINUX_PACKAGING_PLAN.md)
+for the upcoming cross-distro AppImage, `.deb` and `.rpm` roadmap.
 
 ### Windows (`.msi`)
 
-Windows 11. Run `Organiza-1.1.0.msi`; it installs for your user only, so no administrator is
+Windows 11. Run `Organiza-1.2.0.msi`; it installs for your user only, so no administrator is
 needed. The installer is not code-signed yet, so SmartScreen may ask: choose **More info** >
 **Run anyway**. Allow usage tracking and, if you like, starting at sign-in.
 
@@ -173,12 +182,13 @@ cd organiza
 
 ## Bring your own key, bring your own database
 
-**AI (BYOK).** The copilot uses [Groq](https://console.groq.com/keys), whose free tier covers it.
-Paste your key under **Profile** > **Key settings**. It is stored in the platform keystore
-(Android Keystore, the Linux login keyring, or DPAPI on Windows), never in plain text or a log. Every
-prompt passes an on-device sanitizer that replaces links, email addresses, phone numbers and any
-names you mark as private before it is sent, and the copilot works from the hours you get
-distracted, never from which apps ([ADR-0009](ADR.md), [ADR-0017](ADR.md)).
+**AI (BYOK).** Choose from nine free and paid providers under **Profile** > **AI configuration**
+(Groq, Google Gemini, OpenRouter, Cerebras, Mistral, OpenAI, Anthropic Claude, DeepSeek, or Together
+AI). Your key is stored in the platform keystore (Android Keystore, the Linux login keyring, or DPAPI
+on Windows), never in plain text or a log. Every prompt passes an on-device sanitizer that replaces
+links, email addresses, phone numbers and any names you mark as private before it is sent, and the
+copilot works from the hours you get distracted, never from which apps ([ADR-0009](ADR.md),
+[ADR-0017](ADR.md), [ADR-0046](ADR.md)).
 
 **Database (BYODB).** A backend is optional. It adds an account so your devices can share usage
 and limits, and it only ever holds accounts and padded ciphertext. Choose under **Profile** >
@@ -247,6 +257,7 @@ ground rules; in short:
 - [`docs/SELF_HOSTING.md`](docs/SELF_HOSTING.md): your own backend with Docker or Portainer
 - [`docs/supabase-setup.md`](docs/supabase-setup.md): the backend schema, authentication settings and keys
 - [`docs/schema.md`](docs/schema.md): the local database
+- [`docs/LINUX_PACKAGING_PLAN.md`](docs/LINUX_PACKAGING_PLAN.md): roadmap for AppImage, `.deb` and `.rpm` packaging
 - [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md): Play Protect, restricted settings, install errors, tracking and self-hosting problems
 - [`docs/install.md`](docs/install.md): installing an APK over USB
 - [`docs/screenshots`](docs/screenshots): every screen
