@@ -33,7 +33,11 @@ import org.organiza.presentation.HomeModel
  * today's blocks, then the same habits, dailies and to-dos as the Habits tab, read from the one snapshot.
  */
 @Composable
-fun HomeScreen(ui: UiSnapshot, actions: Actions, open: (Route) -> Unit, goTo: (Tab) -> Unit) {
+fun HomeScreen(ui: UiSnapshot, actions: Actions, open: (Route) -> Unit, goTo: (Tab) -> Unit) =
+    HomeScreen(ui, actions, open, editHabit = {}, goTo = goTo)
+
+@Composable
+fun HomeScreen(ui: UiSnapshot, actions: Actions, open: (Route) -> Unit, editHabit: (String) -> Unit, goTo: (Tab) -> Unit) {
     val colors = Theme.colors
     val home = ui.home
     Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -57,7 +61,9 @@ fun HomeScreen(ui: UiSnapshot, actions: Actions, open: (Route) -> Unit, goTo: (T
                 Action("New habit", ButtonKind.PRIMARY) { open(Route.NEW_HABIT) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                habits.forEach { habit -> HabitCard(habit) { done -> actions.markToday(habit.id, habit.name, done) } }
+                habits.forEach { habit ->
+                    HabitCard(habit, onEdit = { editHabit(habit.id) }) { done -> actions.markToday(habit.id, habit.name, done) }
+                }
             }
         }
         QuestsPanel(ui.rpg, actions, open, hero = false)
@@ -82,7 +88,7 @@ private fun GoalPanel(home: HomeModel) {
 
 /** One habit: a small ring, its name, a pill of the period's progress, and today's toggle. */
 @Composable
-private fun HabitCard(habit: HomeHabit, mark: (Boolean) -> Unit) {
+private fun HabitCard(habit: HomeHabit, onEdit: () -> Unit, mark: (Boolean) -> Unit) {
     val colors = Theme.colors
     val progress = habit.progress
     Row(
@@ -112,5 +118,6 @@ private fun HabitCard(habit: HomeHabit, mark: (Boolean) -> Unit) {
             ProgressPill(progress.fraction)
             Txt(progress.label, Type.small, colors.muted, Modifier.padding(top = 4.dp))
         }
+        Action("Edit", ButtonKind.TEXT) { onEdit() }
     }
 }

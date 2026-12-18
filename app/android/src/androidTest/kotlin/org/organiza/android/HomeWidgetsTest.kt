@@ -11,6 +11,8 @@ import org.junit.runner.RunWith
 import org.organiza.android.feature.widgets.HomeWidgets
 import org.organiza.presentation.HomeWidget
 import org.organiza.presentation.WidgetHabit
+import org.organiza.presentation.WidgetItemKind
+import org.organiza.presentation.WidgetTask
 
 @RunWith(AndroidJUnit4::class)
 class HomeWidgetsTest {
@@ -44,6 +46,27 @@ class HomeWidgetsTest {
             val view = HomeWidgets.streak(context, widget).apply(context, FrameLayout(context))
             assertEquals("4", view.findViewById<TextView>(R.id.streak).text)
             assertEquals("4-day streak. Still open: Run", view.findViewById<TextView>(R.id.nudge).text)
+        }
+    }
+
+    @Test
+    fun theTodayWidgetAlsoShowsDailiesAndTodosWithKindTags() {
+        val full = widget.copy(
+            dailies = listOf(WidgetTask("d1", WidgetItemKind.DAILY, "Drink water", done = false)),
+            todos = listOf(WidgetTask("t1", WidgetItemKind.TODO, "Send invoice", done = false)),
+            heroLine = "Lvl 3 · 51/51 HP",
+        )
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val view = HomeWidgets.today(context, full).apply(context, FrameLayout(context))
+            assertEquals("Lvl 3 · 51/51 HP", view.findViewById<TextView>(R.id.hero).text)
+            assertEquals("Run", view.findViewById<TextView>(R.id.name0).text)
+            assertEquals("Habit", view.findViewById<TextView>(R.id.tag0).text)
+            assertEquals("Drink water", view.findViewById<TextView>(R.id.name1).text)
+            assertEquals("Daily", view.findViewById<TextView>(R.id.tag1).text)
+            assertEquals("Send invoice", view.findViewById<TextView>(R.id.name2).text)
+            assertEquals("To-do", view.findViewById<TextView>(R.id.tag2).text)
+            assertEquals("Read", view.findViewById<TextView>(R.id.name3).text)
+            assertEquals("✓", view.findViewById<TextView>(R.id.check3).text)
         }
     }
 }

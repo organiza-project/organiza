@@ -56,6 +56,7 @@ import org.organiza.feature.schedule.ImportScreen
 @Composable
 fun OrganizaRoot(ui: UiSnapshot, actions: Actions, request: Pair<Route, Long>? = null) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var editingHabitId by rememberSaveable { mutableStateOf<String?>(null) }
     // Screens opened on top of a tab (ADR-0018). Back closes the top one.
     val stack = remember { mutableStateListOf<Route>() }
     ui.unlockReason?.let { UnlockDialog(it, actions) }
@@ -63,8 +64,20 @@ fun OrganizaRoot(ui: UiSnapshot, actions: Actions, request: Pair<Route, Long>? =
     ui.nudge?.let { return org.organiza.feature.habits.HabitNudgeScreen(it, actions) }
     // Full-screen sign-in loading and error overlay so auth status is never missed.
     ui.account.authOverlay?.let { return org.organiza.feature.sync.AuthStatusScreen(it, actions) }
-    val open: (Route) -> Unit = { stack.add(it) }
-    val back: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
+    val open: (Route) -> Unit = {
+        if (it == Route.NEW_HABIT) editingHabitId = null
+        stack.add(it)
+    }
+    val editHabit: (String) -> Unit = { id ->
+        editingHabitId = id
+        stack.add(Route.NEW_HABIT)
+    }
+    val back: () -> Unit = {
+        if (stack.isNotEmpty()) {
+            if (stack.last() == Route.NEW_HABIT) editingHabitId = null
+            stack.removeAt(stack.lastIndex)
+        }
+    }
     BackHandler(enabled = stack.isNotEmpty() && !ui.onboarding) { back() }
     LaunchedEffect(request) {
         val route = request?.first ?: return@LaunchedEffect
@@ -103,13 +116,13 @@ fun OrganizaRoot(ui: UiSnapshot, actions: Actions, request: Pair<Route, Long>? =
                         Column(if (fullWidth) Modifier.fillMaxWidth() else Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(Space.gap)) {
                             when {
                                 ui.onboarding -> OnboardingScreen(ui, actions)
-                                route == Route.NEW_HABIT -> NewHabitScreen(ui, actions, back)
+                                route == Route.NEW_HABIT -> NewHabitScreen(ui, actions, editingHabitId, back)
                                 route == Route.AGENDA -> CalendarScreen(ui, actions, back, open)
                                 route == Route.IMPORT -> ImportScreen(ui, actions, back, open)
                                 route == Route.DICTATION -> DictationScreen(ui, actions, back)
                                 route == Route.COPILOT -> CopilotScreen(ui, actions, back)
-                                tab == Tab.HOME -> HomeScreen(ui, actions, open) { tab = it }
-                                tab == Tab.HABITS -> HabitsScreen(ui, actions, open)
+                                tab == Tab.HOME -> HomeScreen(ui, actions, open, editHabit) { tab = it }
+                                tab == Tab.HABITS -> HabitsScreen(ui, actions, open, editHabit)
                                 tab == Tab.NOTES -> NotesScreen(ui, actions)
                                 tab == Tab.METRICS -> MetricsScreen(ui, actions)
                                 else -> ProfileScreen(ui, actions)

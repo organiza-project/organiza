@@ -19,20 +19,29 @@ import org.organiza.feature.blocker.AppIcon
 import org.organiza.ui.*
 import org.organiza.storage.HabitFrequency
 
-/** New habit (wireframe screen 3): a title, how often, a target, a minute goal, a linked app and a typed reminder time. */
 @Composable
-fun NewHabitScreen(ui: UiSnapshot, actions: Actions, back: () -> Unit) {
+fun NewHabitScreen(ui: UiSnapshot, actions: Actions, back: () -> Unit) =
+    NewHabitScreen(ui, actions, editingHabitId = null, back = back)
+
+/** New or edit habit (wireframe screen 3): title, frequency, target, time goal, linked app and reminder time. */
+@Composable
+fun NewHabitScreen(ui: UiSnapshot, actions: Actions, editingHabitId: String?, back: () -> Unit) {
     val colors = Theme.colors
-    var title by rememberSaveable { mutableStateOf("") }
-    var frequency by rememberSaveable { mutableStateOf(HabitFrequency.DAILY) }
-    var target by rememberSaveable { mutableStateOf(3) }
-    var timed by rememberSaveable { mutableStateOf(false) }
-    var goal by rememberSaveable { mutableStateOf(30) }
-    var linked by rememberSaveable { mutableStateOf<String?>(null) }
-    var picking by rememberSaveable { mutableStateOf(false) }
-    var remind by rememberSaveable { mutableStateOf(false) }
-    var minute by rememberSaveable { mutableStateOf(20 * 60) }
-    TopBar("New habit", back)
+    val existingName = editingHabitId?.let { id ->
+        ui.home?.habits?.firstOrNull { it.id == id }?.name ?: ui.habits?.rows?.firstOrNull { it.id == id }?.name
+    }
+    val existingPlan = editingHabitId?.let { ui.habitPlans[it] }
+    val editId = if (editingHabitId != null && existingName != null) editingHabitId else null
+    var title by rememberSaveable(editingHabitId) { mutableStateOf(existingName.orEmpty()) }
+    var frequency by rememberSaveable(editingHabitId) { mutableStateOf(existingPlan?.frequency ?: HabitFrequency.DAILY) }
+    var target by rememberSaveable(editingHabitId) { mutableStateOf(existingPlan?.target ?: 3) }
+    var timed by rememberSaveable(editingHabitId) { mutableStateOf(existingPlan?.goalMinutes != null || existingPlan?.linkedPackage != null) }
+    var goal by rememberSaveable(editingHabitId) { mutableStateOf(existingPlan?.goalMinutes ?: 30) }
+    var linked by rememberSaveable(editingHabitId) { mutableStateOf(existingPlan?.linkedPackage) }
+    var picking by rememberSaveable(editingHabitId) { mutableStateOf(false) }
+    var remind by rememberSaveable(editingHabitId) { mutableStateOf(existingPlan?.reminderMinute != null) }
+    var minute by rememberSaveable(editingHabitId) { mutableStateOf(existingPlan?.reminderMinute ?: (20 * 60)) }
+    TopBar(if (editId != null) "Edit habit" else "New habit", back)
     Panel {
         Field(title, { title = it.take(60) }, "Task title")
         Txt("Frequency", Type.bodyStrong, modifier = Modifier.padding(bottom = 6.dp))
@@ -84,11 +93,24 @@ fun NewHabitScreen(ui: UiSnapshot, actions: Actions, back: () -> Unit) {
         if (remind) ClockField("Remind me at", minute) { minute = it }
     }
     Spacer(Modifier.height(4.dp))
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Action("Save", ButtonKind.PRIMARY, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
             val count = if (frequency == HabitFrequency.DAILY) 1 else target.coerceIn(if (frequency == HabitFrequency.WEEKLY) 1..7 else 1..31)
-            actions.addHabitPlan(title, frequency, count, if (remind) minute else null, goal.takeIf { timed }, linked.takeIf { timed })
+            val rem = if (remind) minute else null
+            val g = goal.takeIf { timed }
+            val l = linked.takeIf { timed }
+            if (editId != null) {
+                actions.updateHabit(editId, title, frequency, count, rem, g, l)
+            } else {
+                actions.addHabitPlan(title, frequency, count, rem, g, l)
+            }
             back()
+        }
+        if (editId != null) {
+            Action("Remove habit", ButtonKind.DANGER, modifier = Modifier.fillMaxWidth()) {
+                actions.removeHabit(editId)
+                back()
+            }
         }
     }
 }

@@ -18,9 +18,21 @@ import org.organiza.storage.Setting
 
 /** Habits, dailies and to-dos with health and XP (ADR-0019). The rules live in core's [Rpg]. */
 class RpgController(private val app: OrganizaCore) {
-    fun add(kind: RpgKind, title: String) = edit { stores, _ ->
+    fun add(kind: RpgKind, title: String, reminderMinute: Int? = null) = edit { stores, _ ->
         val clean = title.trim().take(MAX_TITLE)
-        if (clean.isNotEmpty()) stores.rpg.addTask(UUID.randomUUID().toString(), kind, clean, app.clock.now())
+        if (clean.isNotEmpty()) {
+            stores.rpg.addTask(UUID.randomUUID().toString(), kind, clean, app.clock.now(), reminderMinute.takeIf { kind == RpgKind.DAILY })
+            if (kind == RpgKind.DAILY && reminderMinute != null) app.rescheduleReminders()
+        }
+    }
+
+    fun update(id: String, title: String, reminderMinute: Int?) = edit { stores, _ ->
+        val clean = title.trim().take(MAX_TITLE)
+        val existing = stores.rpg.tasks().firstOrNull { it.id == id } ?: return@edit
+        if (clean.isNotEmpty()) {
+            stores.rpg.updateTask(id, clean, reminderMinute.takeIf { existing.kind == RpgKind.DAILY })
+            if (existing.kind == RpgKind.DAILY) app.rescheduleReminders()
+        }
     }
 
     fun habit(id: String, up: Boolean) = edit { stores, today ->
@@ -40,7 +52,10 @@ class RpgController(private val app: OrganizaCore) {
         }
     }
 
-    fun delete(id: String) = edit { stores, _ -> stores.rpg.delete(id) }
+    fun delete(id: String) = edit { stores, _ ->
+        stores.rpg.delete(id)
+        app.rescheduleReminders()
+    }
 
     /**
      * Charges the days since the last settlement for undone dailies and broken focus blocks, then
@@ -98,7 +113,7 @@ class RpgController(private val app: OrganizaCore) {
     fun view(stores: OrganizaCore.Storage, today: LocalDate, hero: HeroModel): RpgView {
         val checks = stores.rpg.dailyChecks()
         val tasks = stores.rpg.tasks().filter { it.doneAt == null }.map { task ->
-            RpgTaskView(task.id, task.kind, task.title, task.kind == RpgKind.DAILY && today in checks[task.id].orEmpty())
+            RpgTaskView(task.id, task.kind, task.title, task.kind == RpgKind.DAILY && today in checks[task.id].orEmpty(), task.reminderMinute)
         }
         val progression = hero.progression
         return RpgView(

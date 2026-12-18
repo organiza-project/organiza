@@ -132,6 +132,11 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
     override fun addHabitPlan(name: String, frequency: HabitFrequency, target: Int, reminderMinute: Int?, goalMinutes: Int?, linkedPackage: String?) =
         core.addHabitPlan(name, HabitPlan(frequency, target, reminderMinute, goalMinutes, linkedPackage))
 
+    override fun updateHabit(id: String, name: String, frequency: HabitFrequency, target: Int, reminderMinute: Int?, goalMinutes: Int?, linkedPackage: String?) =
+        core.updateHabit(id, name, HabitPlan(frequency, target, reminderMinute, goalMinutes, linkedPackage))
+
+    override fun removeHabit(id: String) = core.removeHabit(id)
+
     override fun startFocus(minutes: Int, strict: Boolean, shortForm: Boolean, tier: FocusTier) = core.startFocus(minutes, strict, shortForm, tier)
 
     override fun summarizeMonitor() = core.summarizeMonitor()
@@ -182,6 +187,10 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
     override fun deleteEvent(id: String) = core.calendar.deleteEvent(id)
 
     override fun addQuest(kind: RpgKind, title: String) = core.game.add(kind, title)
+
+    override fun addQuest(kind: RpgKind, title: String, reminderMinute: Int?) = core.game.add(kind, title, reminderMinute)
+
+    override fun updateQuest(id: String, title: String, reminderMinute: Int?) = core.game.update(id, title, reminderMinute)
 
     override fun tapHabit(id: String, up: Boolean) = core.game.habit(id, up)
 

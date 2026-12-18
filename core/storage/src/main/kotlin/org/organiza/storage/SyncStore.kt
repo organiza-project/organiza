@@ -142,7 +142,7 @@ public class SyncStore(private val db: Database) {
                 "reminder_minute" to true, "goal_minutes" to true, "linked_package" to false,
             ),
         ),
-        Table("rpg_task", listOf("id"), listOf("kind" to false, "title" to false, "created_at_ms" to true, "done_at_ms" to true)),
+        Table("rpg_task", listOf("id"), listOf("kind" to false, "title" to false, "created_at_ms" to true, "done_at_ms" to true, "reminder_minute" to true)),
         Table("habit_log", listOf("habit_id", "local_date"), listOf("success" to true), parent = "habit_id" to "habit"),
         Table("habit_minutes", listOf("habit_id", "local_date"), listOf("minutes" to true), parent = "habit_id" to "habit"),
         Table(

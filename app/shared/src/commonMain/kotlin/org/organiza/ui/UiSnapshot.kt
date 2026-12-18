@@ -16,6 +16,7 @@ import org.organiza.presentation.Device
 import org.organiza.presentation.Permission
 import org.organiza.presentation.CalendarMonth
 import org.organiza.presentation.Rpg
+import org.organiza.storage.HabitPlan
 import org.organiza.storage.RpgKind
 import java.time.LocalDate
 import org.organiza.sync.BackendKind
@@ -117,7 +118,7 @@ data class CalendarView(
 )
 
 @Immutable
-data class RpgTaskView(val id: String, val kind: RpgKind, val title: String, val done: Boolean)
+data class RpgTaskView(val id: String, val kind: RpgKind, val title: String, val done: Boolean, val reminderMinute: Int? = null)
 
 /** The hero and the Habitica-style task lists (ADR-0019). */
 @Immutable
@@ -178,6 +179,7 @@ data class UiSnapshot(
     val copilot: CopilotView = CopilotView(),
     val habits: HabitMatrix? = null,
     val habitProgress: Map<String, HabitProgressView> = emptyMap(),
+    val habitPlans: Map<String, HabitPlan> = emptyMap(),
     val chat: ChatView = ChatView(),
     val monitor: MonitorView? = null,
     val monitoring: Boolean = false,

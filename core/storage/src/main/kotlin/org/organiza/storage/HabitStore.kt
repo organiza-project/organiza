@@ -84,6 +84,10 @@ public class HabitStore(private val db: Database) {
         )
     }
 
+    public fun rename(id: String, name: String) {
+        db.execute("UPDATE habit SET name = ? WHERE id = ?", listOf(name, id))
+    }
+
     /** Active habits with a reminder, for the alarm scheduler. */
     public fun reminders(): List<Reminder> = db.query(
         "SELECT id, name, reminder_minute FROM habit WHERE archived_at_ms IS NULL AND reminder_minute IS NOT NULL ORDER BY reminder_minute",

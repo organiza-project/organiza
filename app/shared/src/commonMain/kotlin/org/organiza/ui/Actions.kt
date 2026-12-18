@@ -28,6 +28,8 @@ interface Actions {
     // Habits, voice and calendar
     fun addHabit(name: String)
     fun addHabitPlan(name: String, frequency: HabitFrequency, target: Int, reminderMinute: Int?, goalMinutes: Int?, linkedPackage: String?)
+    fun updateHabit(id: String, name: String, frequency: HabitFrequency, target: Int, reminderMinute: Int?, goalMinutes: Int?, linkedPackage: String?) {}
+    fun removeHabit(id: String) {}
     fun logMinutes(habitId: String, minutes: Int)
     fun markToday(habitId: String, name: String, done: Boolean)
     fun startTalking()
@@ -49,6 +51,8 @@ interface Actions {
 
     // Habits, dailies and to-dos with health and XP (ADR-0019)
     fun addQuest(kind: RpgKind, title: String)
+    fun addQuest(kind: RpgKind, title: String, reminderMinute: Int?) = addQuest(kind, title)
+    fun updateQuest(id: String, title: String, reminderMinute: Int?) {}
     fun tapHabit(id: String, up: Boolean)
     fun checkDaily(id: String, done: Boolean)
     fun completeTodo(id: String)

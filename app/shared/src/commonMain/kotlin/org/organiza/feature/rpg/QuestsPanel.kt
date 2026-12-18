@@ -57,6 +57,8 @@ fun QuestsPanel(rpg: RpgView, actions: Actions, open: (Route) -> Unit, hero: Boo
     val colors = Theme.colors
     var kind by rememberSaveable { mutableStateOf(RpgKind.DAILY) }
     var title by rememberSaveable { mutableStateOf("") }
+    var newRemind by rememberSaveable { mutableStateOf(false) }
+    var newMinute by rememberSaveable { mutableStateOf(20 * 60) }
     if (!hero) Txt("Quests", Type.section, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
     if (hero) Slab {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -88,10 +90,15 @@ fun QuestsPanel(rpg: RpgView, actions: Actions, open: (Route) -> Unit, hero: Boo
         Field(title, { title = it }, "New ${single(kind)}", Modifier.weight(1f))
         Box(Modifier.padding(bottom = 12.dp)) {
             Action("Add", ButtonKind.PRIMARY, enabled = title.isNotBlank()) {
-                actions.addQuest(kind, title)
+                actions.addQuest(kind, title, if (kind == RpgKind.DAILY && newRemind) newMinute else null)
                 title = ""
+                newRemind = false
             }
         }
+    }
+    if (kind == RpgKind.DAILY) {
+        SwitchRow("Daily reminder", "Notify on this device if still open", newRemind) { newRemind = it }
+        if (newRemind) ClockField("Remind me at", newMinute) { newMinute = it }
     }
 }
 
@@ -175,7 +182,31 @@ private fun StatBar(label: String, fraction: Double, caption: String, fill: Colo
 @Composable
 private fun TaskCard(task: RpgTaskView, actions: Actions) {
     val colors = Theme.colors
+    var editing by rememberSaveable(task.id) { mutableStateOf(false) }
+    var draft by rememberSaveable(task.id, task.title) { mutableStateOf(task.title) }
+    var remind by rememberSaveable(task.id, task.reminderMinute) { mutableStateOf(task.reminderMinute != null) }
+    var minute by rememberSaveable(task.id, task.reminderMinute) { mutableStateOf(task.reminderMinute ?: (20 * 60)) }
     Slab {
+        if (editing) {
+            Field(draft, { draft = it.take(80) }, "Title")
+            if (task.kind == RpgKind.DAILY) {
+                SwitchRow("Reminder", "Notify on this device if still open", remind) { remind = it }
+                if (remind) ClockField("Remind me at", minute) { minute = it }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action("Save", ButtonKind.PRIMARY, enabled = draft.isNotBlank()) {
+                    actions.updateQuest(task.id, draft, if (task.kind == RpgKind.DAILY && remind) minute else null)
+                    editing = false
+                }
+                Action("Cancel", ButtonKind.TEXT) {
+                    draft = task.title
+                    remind = task.reminderMinute != null
+                    minute = task.reminderMinute ?: (20 * 60)
+                    editing = false
+                }
+            }
+            return@Slab
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             when (task.kind) {
                 RpgKind.DAILY -> Press(if (task.done) Glyph.CHECK else null, if (task.done) "Undo ${task.title}" else "Done ${task.title}", task.done) {
@@ -184,11 +215,18 @@ private fun TaskCard(task: RpgTaskView, actions: Actions) {
                 RpgKind.TODO -> Press(null, "Complete ${task.title}", false) { actions.completeTodo(task.id) }
                 RpgKind.HABIT -> Unit
             }
-            Txt(task.title, Type.bodyStrong, if (task.done) colors.muted else colors.text, Modifier.weight(1f), maxLines = 2)
+            Column(Modifier.weight(1f)) {
+                Txt(task.title, Type.bodyStrong, if (task.done) colors.muted else colors.text, maxLines = 2)
+                task.reminderMinute?.let { m ->
+                    val label = "%02d:%02d".format(m / 60, m % 60)
+                    Txt("Reminder $label", Type.small, colors.muted)
+                }
+            }
             if (task.kind == RpgKind.HABIT) {
                 Press(Glyph.MINUS, "Slip on ${task.title}", false) { actions.tapHabit(task.id, false) }
                 Press(Glyph.PLUS, "Did ${task.title}", false) { actions.tapHabit(task.id, true) }
             }
+            Action("Edit", ButtonKind.TEXT) { editing = true }
             Action("Remove", ButtonKind.TEXT) { actions.deleteQuest(task.id) }
         }
     }

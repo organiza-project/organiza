@@ -134,7 +134,15 @@ class ReminderReceiver : BroadcastReceiver() {
         val name = Reminders.readName(intent)
         val core = OrganizaApp.from(context).core
         when (intent.action) {
-            Reminders.DONE -> return core.markHabit(name, true).also { Reminders.dismiss(context, id) }
+            Reminders.DONE -> {
+                if (id.startsWith(ReminderText.DAILY)) {
+                    core.game.daily(id.removePrefix(ReminderText.DAILY), true)
+                } else {
+                    core.markHabit(name, true)
+                }
+                Reminders.dismiss(context, id)
+                return
+            }
             Reminders.LATER -> return Reminders.later(context, id, name).also { Reminders.dismiss(context, id) }
         }
         // The process may have just started for this alarm; wait briefly for today's snapshot, so a habit

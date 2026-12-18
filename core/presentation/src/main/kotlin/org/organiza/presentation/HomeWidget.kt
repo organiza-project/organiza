@@ -6,8 +6,14 @@ import kotlin.math.roundToInt
 /** [open] while the habit's goal for its period is not met; a weekly one met by Wednesday is not open on Thursday. */
 public data class WidgetHabit(val id: String, val name: String, val doneToday: Boolean, val open: Boolean = !doneToday)
 
+/** Kind of checkable row shown on the interactive home screen widget. */
+public enum class WidgetItemKind { HABIT, DAILY, TODO }
+
+/** A daily or to-do row displayed and checkable directly from the home screen widget. */
+public data class WidgetTask(val id: String, val kind: WidgetItemKind, val title: String, val done: Boolean)
+
 /**
- * What the home screen widgets show (ADR-0039): today's progress, the habits still open first, screen
+ * What the home screen widgets show (ADR-0039): today's progress, open habits/dailies/to-dos, screen
  * time, the next focus block, and a streak with a nudge in the spirit of a language app's reminders.
  */
 public data class HomeWidget(
@@ -18,21 +24,52 @@ public data class HomeWidget(
     val next: String?,
     val streak: Int,
     val nudge: String,
+    val dailies: List<WidgetTask> = emptyList(),
+    val todos: List<WidgetTask> = emptyList(),
+    val heroLine: String? = null,
 ) {
+    /** Unified checkable items mirroring Organiza Home: open habits, dailies and to-dos first, then done ones. */
+    public fun allItems(): List<WidgetTask> {
+        val habitTasks = habits.map { WidgetTask(it.id, WidgetItemKind.HABIT, it.name, it.doneToday) }
+        return (habitTasks + dailies + todos).sortedBy { it.done }
+    }
+
     public companion object {
         /** [streak] is [currentStreak] over every habit's whole history; Home's own window is too short for it. */
-        public fun build(today: LocalDate, home: HomeModel, screenTime: String, next: String?, streak: Int): HomeWidget {
+        public fun build(
+            today: LocalDate,
+            home: HomeModel,
+            screenTime: String,
+            next: String?,
+            streak: Int,
+            dailies: List<WidgetTask> = emptyList(),
+            todos: List<WidgetTask> = emptyList(),
+            heroLine: String? = null,
+        ): HomeWidget {
             val habits = home.habits.map { WidgetHabit(it.id, it.name, it.progress.doneToday, !it.progress.met) }.sortedBy { !it.open }
             val metToday = home.habits.any { it.progress.doneToday }
-            val open = habits.firstOrNull { it.open }
+            val openHabit = habits.firstOrNull { it.open }
+            val openDaily = dailies.firstOrNull { !it.done }
+            val openName = openHabit?.name ?: openDaily?.title
             val nudge = when {
-                habits.isEmpty() -> "Add a habit to start a streak"
-                open == null -> "All done today. $streak-day streak kept"
-                streak > 0 && !metToday -> "Keep your $streak-day streak: ${open.name} is still open today"
-                streak > 0 -> "$streak-day streak. Still open: ${open.name}"
-                else -> "Start a streak today: ${open.name}"
+                habits.isEmpty() && dailies.isEmpty() -> "Add a habit to start a streak"
+                openName == null -> "All done today. $streak-day streak kept"
+                streak > 0 && !metToday -> "Keep your $streak-day streak: $openName is still open today"
+                streak > 0 -> "$streak-day streak. Still open: $openName"
+                else -> "Start a streak today: $openName"
             }
-            return HomeWidget("${(home.completion * 100).roundToInt()}%", home.headline, habits, "$screenTime today", next, streak, nudge)
+            return HomeWidget(
+                "${(home.completion * 100).roundToInt()}%",
+                home.headline,
+                habits,
+                "$screenTime today",
+                next,
+                streak,
+                nudge,
+                dailies = dailies.sortedBy { it.done },
+                todos = todos.sortedBy { it.done },
+                heroLine = heroLine,
+            )
         }
 
         /** Days in a row, up to today, with any habit met. Today still counts until it ends, so an open today starts from yesterday. */
@@ -53,6 +90,7 @@ public object ReminderText {
     public const val EVENING: String = "evening"
     public const val NOTE: String = "note-"
     public const val EVENT: String = "event-"
+    public const val DAILY: String = "daily-"
 
     /** The follow-up of the habit whose id follows. */
     public const val AGAIN: String = "again-"
@@ -77,7 +115,13 @@ public object ReminderText {
     public fun of(id: String, name: String, today: HomeWidget?, day: LocalDate): String? = when {
         id.startsWith(NOTE) -> "A reminder from your notes"
         id.startsWith(EVENT) -> "From your calendar"
-        id == EVENING -> today?.takeIf { widget -> widget.habits.any { it.open } }?.nudge
+        id.startsWith(DAILY) -> {
+            val taskId = id.removePrefix(DAILY)
+            val daily = today?.dailies?.firstOrNull { it.id == taskId }
+            if (daily != null && daily.done) null
+            else "Daily still open: $name (+10 XP, +2 HP). Left undone at midnight costs 8 HP"
+        }
+        id == EVENING -> today?.takeIf { widget -> widget.habits.any { it.open } || widget.dailies.any { !it.done } }?.nudge
         today?.habits?.any { it.name == name && !it.open } == true -> null
         id.startsWith(AGAIN) -> today?.takeIf { widget -> widget.habits.any { it.name == name } }?.let {
             if (atRisk(it)) "Still open: $name. Your ${it.streak}-day streak ends at midnight" else "Still open: $name. Five minutes now beats none"

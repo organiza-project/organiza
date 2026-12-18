@@ -35,7 +35,7 @@ import org.organiza.feature.rpg.QuestsPanel
 import org.organiza.ui.*
 
 @Composable
-fun HabitsScreen(ui: UiSnapshot, actions: Actions, open: (Route) -> Unit) {
+fun HabitsScreen(ui: UiSnapshot, actions: Actions, open: (Route) -> Unit, editHabit: (String) -> Unit = {}) {
     val matrix = ui.habits ?: return
     val colors = Theme.colors
     TitleBlock("Habits", matrix.finding)
@@ -67,6 +67,8 @@ fun HabitsScreen(ui: UiSnapshot, actions: Actions, open: (Route) -> Unit) {
                     } else {
                         Action("Mark done", ButtonKind.SECONDARY) { actions.markToday(row.id, row.name, true) }
                     }
+                    Action("Edit", ButtonKind.TEXT) { editHabit(row.id) }
+                    Action("Remove", ButtonKind.TEXT) { actions.removeHabit(row.id) }
                 }
                 ui.habitProgress[row.id]?.let { progress -> MinutesRow(row.id, progress, actions) }
                 HabitCells(row.cells, "${row.name}: ${row.met} of ${row.days} days met")

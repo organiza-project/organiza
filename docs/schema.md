@@ -3,7 +3,7 @@
 The source of truth is the scripts in
 [`schema/`](../core/storage/src/main/resources/org/organiza/storage/schema/), applied in
 order by `Migrations` and tested by `SchemaV1Test` and `MigrationsTest`. The current
-version is 15. Decisions are in ADR-0004, ADR-0006, ADR-0008, ADR-0011, ADR-0013, ADR-0016, ADR-0018, ADR-0019 and ADR-0024.
+version is 16. Decisions are in ADR-0004, ADR-0006, ADR-0008, ADR-0011, ADR-0013, ADR-0016, ADR-0018, ADR-0019 and ADR-0024.
 
 | Table | Purpose | Notes |
 |-------|---------|-------|
@@ -19,7 +19,7 @@ version is 15. Decisions are in ADR-0004, ADR-0006, ADR-0008, ADR-0011, ADR-0013
 | `tamper_event` | A capability lost during a session | Capability and time only; columns are pinned by a test |
 | `usage_limit` | A daily foreground limit per app | 5 to 720 minutes; applies all day |
 | `setting` | Switches and small values outside sessions | Reels and Shorts blocking, the last day RPG damage was settled |
-| `rpg_task` | A habit, daily or to-do | Syncs, sealed, to linked devices only (v15); only a to-do has a done time |
+| `rpg_task` | A habit, daily or to-do | Syncs, sealed, to linked devices only (v15); only a to-do has a done time; from v16 dailies may carry `reminder_minute` |
 | `rpg_event` | Each XP or HP change, applied in time order | One `daily` row per task and day; rows outlive a deleted task; from v15 a `uid` every device agrees on |
 | `sync_record` | The last state of each synced row sent or received (v15) | A hash and a time per row, so a change goes out once and the later change wins |
 | `intervention_event` | A blocked app or site, and whether the person stayed focused or overrode | The block-list entry, never the URL; reason, note and pass length for overrides; columns are pinned by a test |

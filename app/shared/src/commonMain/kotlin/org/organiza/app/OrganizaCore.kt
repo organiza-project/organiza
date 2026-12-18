@@ -253,13 +253,15 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
         val active = storage ?: return@onStorageThread notSaved()
         // A note's reminder has its own time; ids keep it apart from a habit's.
         val habitReminders = active.habits.reminders()
+        val dailyReminders = active.rpg.dailyReminders(ReminderText.DAILY)
         // Each habit's reminder comes back two hours later, and speaks only while the habit is open (ADR-0043).
         val followUps = habitReminders.filter { it.minute + FOLLOW_UP_MINUTES < MINUTES_IN_DAY }
             .map { Reminder(ReminderText.AGAIN + it.id, it.name, it.minute + FOLLOW_UP_MINUTES) }
-        val reminders = habitReminders + followUps +
+        val hasOpenable = active.habits.active().isNotEmpty() || active.rpg.tasks().any { it.kind == org.organiza.storage.RpgKind.DAILY }
+        val reminders = habitReminders + dailyReminders + followUps +
             active.notes.upcoming(clock.now()).map { Reminder(ReminderText.NOTE + it.id, it.body.take(80), 0, it.remindAt) } +
-            // Every evening while there are habits; it speaks only if one is still open then (ReminderText).
-            listOfNotNull(Reminder(ReminderText.EVENING, "Evening check-in", EVENING_MINUTE).takeIf { active.habits.active().isNotEmpty() }) +
+            // Every evening while there are habits or dailies; speaks only if one is still open then (ReminderText).
+            listOfNotNull(Reminder(ReminderText.EVENING, "Evening check-in", EVENING_MINUTE).takeIf { hasOpenable }) +
             active.events.reminders(clock.now()).map { Reminder(ReminderText.EVENT + it.id, it.title, 0, it.start.minus(Duration.ofMinutes((it.remindBefore ?: 0).toLong()))) }
         platform.scheduleReminders(reminders, reminderIds)
         reminderIds = reminders.map { it.id }.toSet()
@@ -278,6 +280,28 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
             active.habits.add(UUID.randomUUID().toString(), clean, plan, clock.now())
             statusMessage = "Added $clean"
         }
+        rescheduleReminders()
+        refreshUi()
+    }
+
+    fun updateHabit(id: String, name: String, plan: HabitPlan) = onStorageThread {
+        devices.soon()
+        val active = storage ?: return@onStorageThread notSaved()
+        val clean = name.trim()
+        if (clean.isEmpty()) return@onStorageThread
+        active.habits.rename(id, clean)
+        active.habits.setPlan(id, plan)
+        statusMessage = "Updated $clean"
+        rescheduleReminders()
+        refreshUi()
+    }
+
+    fun removeHabit(id: String) = onStorageThread {
+        devices.soon()
+        val active = storage ?: return@onStorageThread notSaved()
+        val existing = active.habits.active().firstOrNull { it.id == id }
+        active.habits.archive(id, clock.now())
+        statusMessage = if (existing != null) "Removed ${existing.name}" else "Habit removed"
         rescheduleReminders()
         refreshUi()
     }
@@ -678,6 +702,7 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
                 account = sync.view(),
                 habits = HabitMatrix.build(today, habits),
                 habitProgress = habitProgress,
+                habitPlans = plans.associate { it.id to it.plan },
                 chat = chat.view(),
                 monitor = monitor,
                 monitoring = sessions.any { it.state == SessionState.ACTIVE && it.tier == FocusTier.MONITOR },
@@ -697,7 +722,16 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
                 ),
             ).let { built ->
                 val next = built.upcoming.firstOrNull()?.let { "${it.label} at ${it.time}" }
-                val widget = built.home?.let { HomeWidget.build(today, it, built.hub.screenTime ?: "0m", next, HomeWidget.currentStreak(today, history)) }
+                val widgetDailies = built.rpg.tasks.filter { it.kind == org.organiza.storage.RpgKind.DAILY }.map {
+                    org.organiza.presentation.WidgetTask(it.id, org.organiza.presentation.WidgetItemKind.DAILY, it.title, it.done)
+                }
+                val widgetTodos = built.rpg.tasks.filter { it.kind == org.organiza.storage.RpgKind.TODO }.map {
+                    org.organiza.presentation.WidgetTask(it.id, org.organiza.presentation.WidgetItemKind.TODO, it.title, it.done)
+                }
+                val heroLine = "${built.rpg.badge} · ${built.rpg.hp}/${built.rpg.maxHp} HP"
+                val widget = built.home?.let {
+                    HomeWidget.build(today, it, built.hub.screenTime ?: "0m", next, HomeWidget.currentStreak(today, history), widgetDailies, widgetTodos, heroLine)
+                }
                 built.copy(widget = widget, nudge = nudges.check(active, now, zone, widget), habitNudges = nudges.on(active))
             }
         }
