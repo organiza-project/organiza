@@ -68,25 +68,38 @@ fun CopilotPanel(ui: UiSnapshot, actions: Actions) {
 
 /** The BYOK key form, shared by onboarding and Profile (ADR-0009). */
 @Composable
-fun AiKeyPanel(ui: UiSnapshot, actions: Actions, title: String = "AI coach") {
+fun AiKeyPanel(ui: UiSnapshot, actions: Actions, title: String = "AI configuration") {
+    Panel {
+        AiKeyFields(ui, actions, title = title)
+    }
+}
+
+/** Inline BYOK key controls, rendered directly under the AI configuration switch or inside [AiKeyPanel]. */
+@Composable
+fun AiKeyFields(ui: UiSnapshot, actions: Actions, title: String? = null) {
     val colors = Theme.colors
     // Never rememberSaveable: a key must not reach saved instance state.
     var key by remember { mutableStateOf("") }
-    Panel {
+    if (title != null) {
         PanelHeader(title) { Pill(if (ui.hasApiKey) "Key saved" else "No key", colors.raised, colors.text) }
-        Txt(
-            "Optional, with your own Groq key, kept in the system keystore. What is sent: counts of blocked attempts by hour, " +
-                "screen time by app category, habit names and results, calendar times, what you type to the copilot, and in " +
-                "strict sessions the reason you type, with names, links and numbers removed where detected. App and website " +
-                "names are never sent.",
-            Type.small,
-            colors.muted,
-        )
-        Spacer(Modifier.height(8.dp))
-        Field(key, { key = it }, "Groq API key", secret = true)
+    } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action("Save key", ButtonKind.SECONDARY, enabled = key.isNotBlank()) { actions.saveKey(key); key = "" }
-            if (ui.hasApiKey) Action("Remove key", ButtonKind.DANGER) { actions.removeKey() }
+            Pill(if (ui.hasApiKey) "Key saved" else "No key", colors.raised, colors.text)
         }
+        Spacer(Modifier.height(6.dp))
+    }
+    Txt(
+        "Optional, with your own Groq key, kept in the system keystore. What is sent: counts of blocked attempts by hour, " +
+            "screen time by app category, habit names and results, calendar times, what you type to the copilot, and in " +
+            "strict sessions the reason you type, with names, links and numbers removed where detected. App and website " +
+            "names are never sent.",
+        Type.small,
+        colors.muted,
+    )
+    Spacer(Modifier.height(8.dp))
+    Field(key, { key = it }, "Groq API key", secret = true)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Action("Save key", ButtonKind.SECONDARY, enabled = key.isNotBlank()) { actions.saveKey(key); key = "" }
+        if (ui.hasApiKey) Action("Remove key", ButtonKind.DANGER) { actions.removeKey() }
     }
 }

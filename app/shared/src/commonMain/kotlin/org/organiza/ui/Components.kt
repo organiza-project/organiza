@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,11 +31,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -137,8 +144,16 @@ fun Field(
     secret: Boolean = false,
     number: Boolean = false,
     multiline: Boolean = false,
+    keyboardType: KeyboardType? = null,
+    imeAction: ImeAction = ImeAction.Default,
+    onSubmit: (() -> Unit)? = null,
 ) {
     val colors = Theme.colors
+    val type = keyboardType ?: when {
+        number -> KeyboardType.Number
+        secret -> KeyboardType.Password
+        else -> KeyboardType.Text
+    }
     Column(modifier.fillMaxWidth().padding(bottom = 12.dp)) {
         Txt(label, Type.bodyStrong, modifier = Modifier.padding(bottom = 6.dp))
         BasicTextField(
@@ -149,16 +164,41 @@ fun Field(
             textStyle = Type.body.copy(color = colors.text),
             cursorBrush = SolidColor(colors.text),
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Text),
+            keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = imeAction),
+            keyboardActions = if (onSubmit != null) {
+                KeyboardActions(onDone = { onSubmit() }, onGo = { onSubmit() }, onSend = { onSubmit() })
+            } else {
+                KeyboardActions.Default
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = Space.target)
+                .then(
+                    if (!multiline && onSubmit != null) {
+                        Modifier.onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
+                                onSubmit()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .background(colors.surface, RoundedCornerShape(Space.radiusControl))
                 .border(Space.stroke, colors.control, RoundedCornerShape(Space.radiusControl))
                 .padding(horizontal = 12.dp, vertical = 12.dp),
         )
     }
 }
+
+fun switchTrackColor(checked: Boolean, palette: Palette): Color =
+    if (checked) palette.primary else palette.raised
+
+fun switchThumbColor(checked: Boolean, palette: Palette): Color =
+    if (checked) palette.onPrimary else palette.muted
 
 /** A switch row: title, description, and the toggle on the right (app-screens §8.2). */
 @Composable
@@ -177,13 +217,18 @@ fun SwitchRow(title: String, description: String, checked: Boolean, onChange: (B
             Txt(title, Type.bodyStrong)
             Txt(description, Type.small, colors.muted)
         }
-        val track = if (checked) colors.primary else colors.control
+        val track = switchTrackColor(checked, colors)
+        val thumb = switchThumbColor(checked, colors)
         Box(
-            Modifier.padding(start = 8.dp).background(track, RoundedCornerShape(999.dp)).padding(2.dp),
+            Modifier
+                .padding(start = 8.dp)
+                .background(track, RoundedCornerShape(999.dp))
+                .then(if (checked) Modifier else Modifier.border(Space.stroke, colors.muted, RoundedCornerShape(999.dp)))
+                .padding(2.dp),
             contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
         ) {
             Box(Modifier.padding(start = if (checked) 14.dp else 0.dp, end = if (checked) 0.dp else 14.dp)) {
-                Box(Modifier.background(colors.surface, RoundedCornerShape(999.dp)).padding(7.dp))
+                Box(Modifier.background(thumb, RoundedCornerShape(999.dp)).padding(7.dp))
             }
         }
     }

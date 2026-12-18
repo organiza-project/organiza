@@ -4,6 +4,7 @@ import java.util.concurrent.Executors
 import org.organiza.ai.UrlConnectionTransport
 import org.organiza.app.OrganizaCore
 import org.organiza.ui.AccountView
+import org.organiza.ui.AuthOverlay
 import org.organiza.sync.AuthResult
 import org.organiza.sync.AuthState
 import org.organiza.sync.Backend
@@ -26,6 +27,8 @@ class SyncController(private val app: OrganizaCore) {
 
     @Volatile private var busy = false
 
+    @Volatile private var authBusyTitle: String? = null
+
     /** The hosted project set at build time, or null when this build has none. */
     val hosted: BackendConfig.Supabase? = (
         BackendConfig.supabase(BackendKind.HOSTED, app.platform.hostedUrl, app.platform.hostedKey, app.platform.debug)
@@ -42,6 +45,14 @@ class SyncController(private val app: OrganizaCore) {
 
     fun view(): AccountView {
         val config = backend.sync.backend as? BackendConfig.Supabase
+        val host = config?.url.orEmpty().substringAfter("://").substringBefore('/')
+        val currentAuth = auth
+        val failed = currentAuth != null && currentAuth !in SUCCEEDED
+        val overlay = when {
+            authBusyTitle != null -> AuthOverlay.Loading(authBusyTitle!!, if (host.isNotEmpty()) "Connecting to $host" else "Connecting…")
+            failed && !authOverlayDismissed -> AuthOverlay.Error(result(currentAuth), errorDetail(currentAuth))
+            else -> null
+        }
         return AccountView(
             kind = config?.kind,
             url = config?.url.orEmpty(),
@@ -51,13 +62,20 @@ class SyncController(private val app: OrganizaCore) {
             devicesLinked = app.devices.linked,
             otherDevices = app.devices.others(),
             deviceSync = app.devices.lastResult,
-            authMessage = auth?.let(::result),
-            authFailed = auth != null && auth !in SUCCEEDED,
+            authMessage = currentAuth?.let(::result),
+            authFailed = failed,
+            authOverlay = overlay,
         )
     }
 
     /** The last sign-in or sign-up result, kept for the form until the next attempt or backend change. */
     @Volatile private var auth: AuthResult? = null
+    @Volatile private var authOverlayDismissed = false
+
+    fun dismissAuthOverlay() {
+        authOverlayDismissed = true
+        app.requestUiRefresh()
+    }
 
     fun choose(kind: BackendKind?, url: String, key: String) {
         val config: BackendConfig = when (kind) {
@@ -77,14 +95,26 @@ class SyncController(private val app: OrganizaCore) {
         }
     }
 
-    fun signIn(email: String, password: String) = authenticate { backend.auth.signIn(email, password) }
+    fun signIn(email: String, password: String) = authenticate("Signing in…") { backend.auth.signIn(email, password) }
 
-    fun signUp(email: String, password: String) = authenticate { backend.auth.signUp(email, password) }
+    fun signUp(email: String, password: String) = authenticate("Creating your account…") { backend.auth.signUp(email, password) }
 
-    // The result shows under the form, where the person is looking, not in a banner at the top.
-    private fun authenticate(attempt: () -> AuthResult) {
+    // The result shows full-screen so it is impossible to miss, and also stays under the form after dismissing.
+    private fun authenticate(title: String, attempt: () -> AuthResult) {
         auth = null
-        onNetwork { auth = attempt() }
+        authOverlayDismissed = false
+        authBusyTitle = title
+        onNetwork {
+            try {
+                auth = try {
+                    attempt()
+                } catch (_: RuntimeException) {
+                    AuthResult.UNAVAILABLE
+                }
+            } finally {
+                authBusyTitle = null
+            }
+        }
     }
 
     /** Deletes the account and its cloud data. The phone's own data stays (ADR-0020). */
@@ -152,6 +182,18 @@ class SyncController(private val app: OrganizaCore) {
         AuthResult.REFUSED -> "The backend refused the request"
         AuthResult.NOT_SUPPORTED -> "Choose a backend first"
         AuthResult.DELETED -> "Account and cloud data deleted. Nothing of yours is left on the backend"
+    }
+
+    private fun errorDetail(result: AuthResult) = when (result) {
+        AuthResult.WRONG_CREDENTIALS -> "Check that your email and password are correct, then try again."
+        AuthResult.WEAK_PASSWORD -> "Use at least 8 characters for your password."
+        AuthResult.EMAIL_TAKEN -> "Switch to Sign in and use your existing password."
+        AuthResult.INVALID_EMAIL -> "Enter a valid email address, like name@example.com."
+        AuthResult.RATE_LIMITED -> "Wait a few minutes before trying to sign in again."
+        AuthResult.UNAVAILABLE -> "Check your internet connection and backend URL, then try again."
+        AuthResult.REFUSED -> "The server rejected the request. Check your backend configuration."
+        AuthResult.NOT_SUPPORTED -> "Turn on a sync backend before signing in."
+        else -> "Please try again."
     }
 
     private companion object {

@@ -100,6 +100,8 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
 
     override fun signOut() = core.sync.signOut()
 
+    override fun dismissAuthOverlay() = core.sync.dismissAuthOverlay()
+
     override fun linkDevices(code: String) = core.devices.link(code)
 
     override fun unlinkDevices() = core.guard("Stop counting your other devices", loosens = true) { core.devices.unlink() }

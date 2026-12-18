@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import org.organiza.ui.*
 
@@ -44,6 +45,12 @@ fun CopilotScreen(ui: UiSnapshot, actions: Actions, back: () -> Unit) {
     val colors = Theme.colors
     val chat = ui.chat
     var draft by rememberSaveable { mutableStateOf("") }
+    val send: () -> Unit = {
+        if (draft.isNotBlank() && !chat.busy) {
+            actions.sendChat(draft)
+            draft = ""
+        }
+    }
     TopBar("Copilot", back)
     Txt(
         "Your guide to organizing your days and reaching your goals. Usage is sent by category only, never by app or site. " +
@@ -51,34 +58,49 @@ fun CopilotScreen(ui: UiSnapshot, actions: Actions, back: () -> Unit) {
         Type.small,
         colors.muted,
     )
-    AboutMePanel(ui.aboutMe, actions)
-    if (chat.turns.isEmpty()) {
-        Panel {
-            PanelHeader("Try")
-            STARTERS.forEach { line -> Action(line, ButtonKind.TEXT) { actions.sendChat(line) } }
+    val conversation: @Composable () -> Unit = {
+        if (chat.turns.isEmpty() && !LocalTwoColumns.current) {
+            StartersPanel(actions)
         }
-    }
-    chat.turns.forEach { turn -> Bubble(turn.text, turn.fromUser) }
-    if (chat.busy) Bubble("Thinking…", fromUser = false)
-    if (ui.pendingCommand != null) {
-        Panel {
-            Txt(ui.pendingCommand, Type.bodyStrong)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action("Confirm", ButtonKind.PRIMARY) { actions.confirmCommand() }
-                Action("Discard", ButtonKind.TEXT) { actions.discardCommand() }
+        chat.turns.forEach { turn -> Bubble(turn.text, turn.fromUser) }
+        if (chat.busy) Bubble("Thinking…", fromUser = false)
+        if (ui.pendingCommand != null) {
+            Panel {
+                Txt(ui.pendingCommand, Type.bodyStrong)
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Action("Confirm", ButtonKind.PRIMARY) { actions.confirmCommand() }
+                    Action("Discard", ButtonKind.TEXT) { actions.discardCommand() }
+                }
             }
         }
-    }
-    MessagePanel(ui.message)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.weight(1f)) { Field(draft, { draft = it.take(500) }, "Message the copilot") }
-        MicButton(actions)
-        RoundButton(Glyph.SEND, "Send", enabled = draft.isNotBlank() && !chat.busy) {
-            actions.sendChat(draft)
-            draft = ""
+        MessagePanel(ui.message)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) { Field(draft, { draft = it.take(500) }, "Message the copilot", imeAction = ImeAction.Send, onSubmit = send) }
+            MicButton(actions)
+            RoundButton(Glyph.SEND, "Send", enabled = draft.isNotBlank() && !chat.busy, onClick = send)
         }
+        if (chat.turns.isNotEmpty()) Action("Clear chat", ButtonKind.TEXT) { actions.clearChat() }
     }
-    if (chat.turns.isNotEmpty()) Action("Clear chat", ButtonKind.TEXT) { actions.clearChat() }
+    if (LocalTwoColumns.current) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.gap), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1.4f), verticalArrangement = Arrangement.spacedBy(Space.gap)) { conversation() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.gap)) {
+                AboutMePanel(ui.aboutMe, actions)
+                StartersPanel(actions)
+            }
+        }
+    } else {
+        AboutMePanel(ui.aboutMe, actions)
+        conversation()
+    }
+}
+
+@Composable
+private fun StartersPanel(actions: Actions) {
+    Panel {
+        PanelHeader("Try")
+        STARTERS.forEach { line -> Action(line, ButtonKind.TEXT) { actions.sendChat(line) } }
+    }
 }
 
 @Composable
@@ -88,7 +110,7 @@ private fun Bubble(text: String, fromUser: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
         Box(
             Modifier
-                .widthIn(max = 520.dp)
+                .widthIn(max = 680.dp)
                 .padding(start = if (fromUser) 48.dp else 0.dp, end = if (fromUser) 0.dp else 48.dp)
                 .background(if (fromUser) colors.primary else colors.surface, shape)
                 .then(if (fromUser) Modifier else Modifier.border(Space.stroke, colors.rule, shape))

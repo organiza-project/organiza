@@ -26,6 +26,7 @@ class RemindersTest {
     @Test
     fun aHabitReminderOffersDoneAndLaterAndTheEveningCheckInStandsApart() {
         val habit = Reminders.notification(context, "Read", "habit-a", "Keep your 3-day streak going")
+        assertEquals(org.organiza.android.R.drawable.ic_notification, habit.smallIcon.resId)
         assertEquals(listOf("Done", "Later"), habit.actions.map { it.title.toString() })
         val evening = Reminders.notification(context, "Evening check-in", org.organiza.presentation.ReminderText.EVENING, "Still open: Run")
         assertEquals("Evening check-in", evening.extras.getCharSequence(Notification.EXTRA_TITLE).toString())

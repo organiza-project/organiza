@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import org.organiza.feature.ai.AiKeyPanel
+import org.organiza.feature.ai.AiKeyFields
 import org.organiza.feature.sync.AccountPanel
 import org.organiza.feature.sync.BackendPanel
 import org.organiza.ui.*
@@ -115,14 +115,23 @@ fun ProfileScreen(ui: UiSnapshot, actions: Actions) {
             }
             Action(if (showBackend) "Hide backend settings" else "Backend settings", ButtonKind.TEXT) { showBackend = !showBackend }
             Rule()
-            SwitchRow("API configuration", if (ui.hasApiKey) "Groq key saved in the system keystore" else "No Groq key", ui.hasApiKey) { on ->
-                if (!on && ui.hasApiKey) actions.removeKey() else showKey = true
+            SwitchRow("AI configuration", if (ui.hasApiKey) "AI key saved in the system keystore" else "Off. Add your own AI key to enable coaching", ui.hasApiKey || showKey) { on ->
+                if (!on) {
+                    showKey = false
+                    if (ui.hasApiKey) actions.removeKey()
+                } else {
+                    showKey = true
+                }
             }
-            Action(if (showKey) "Hide key settings" else "Key settings", ButtonKind.TEXT) { showKey = !showKey }
+            if (showKey) {
+                Spacer(Modifier.height(8.dp))
+                AiKeyFields(ui, actions)
+            } else if (ui.hasApiKey) {
+                Action("Key settings", ButtonKind.TEXT) { showKey = true }
+            }
         }
         if (showBackend) BackendPanel(ui.account, actions, withAccount = false)
         if (ui.account.kind != null) AccountPanel(ui.account, actions)
-        if (showKey) AiKeyPanel(ui, actions)
         VaultPanels(ui, actions)
     }
 }

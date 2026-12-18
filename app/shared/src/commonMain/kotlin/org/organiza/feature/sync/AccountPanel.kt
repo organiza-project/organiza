@@ -1,12 +1,21 @@
 package org.organiza.feature.sync
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,30 +23,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import org.organiza.presentation.Format
+import org.organiza.sync.BackendKind
 import org.organiza.ui.AccountView
-import org.organiza.ui.Space
-import org.organiza.ui.Spinner
-import androidx.compose.foundation.layout.padding
 import org.organiza.ui.Action
 import org.organiza.ui.Actions
+import org.organiza.ui.AuthOverlay
 import org.organiza.ui.ButtonKind
 import org.organiza.ui.ChoiceRow
 import org.organiza.ui.Field
 import org.organiza.ui.KeyValue
+import org.organiza.ui.LogoMark
 import org.organiza.ui.Panel
 import org.organiza.ui.PanelHeader
+import org.organiza.ui.Pill
 import org.organiza.ui.Rule
 import org.organiza.ui.Segmented
+import org.organiza.ui.Space
+import org.organiza.ui.Spinner
 import org.organiza.ui.Theme
 import org.organiza.ui.Txt
 import org.organiza.ui.Type
-import org.organiza.sync.BackendKind
-import org.organiza.presentation.Format
 
 /** Chooses where the account and the shared device usage live (ADR-0015, ADR-0028). Blocking never depends on it. */
 @Composable
@@ -168,15 +180,31 @@ fun AccountPanel(account: AccountView, actions: Actions) {
         )
         Segmented(AuthMode.entries, mode, { it.label }) { mode = it }
         Spacer(Modifier.height(12.dp))
-        Field(email, { email = it.trim() }, "Email")
         // Checked as it is typed, so a mistake shows before anything is sent.
         val badEmail = email.isNotEmpty() && !EMAIL.matches(email)
+        val short = mode == AuthMode.SIGN_UP && password.length < MIN_PASSWORD
+        val ready = email.isNotEmpty() && !badEmail && password.isNotEmpty() && !short && !account.busy
+        val submit: () -> Unit = {
+            if (ready) {
+                if (mode == AuthMode.SIGN_IN) actions.signIn(email, password) else actions.signUp(email, password)
+                password = ""
+            }
+        }
+        Field(email, { email = it.trim() }, "Email", keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, onSubmit = submit)
         if (badEmail) Problem("Enter an email address, like name@example.com")
         Row(verticalAlignment = Alignment.Bottom) {
-            Field(password, { password = it }, "Password", Modifier.weight(1f), secret = !showPassword)
+            Field(
+                password,
+                { password = it },
+                "Password",
+                Modifier.weight(1f),
+                secret = !showPassword,
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+                onSubmit = submit,
+            )
             Action(if (showPassword) "Hide" else "Show", ButtonKind.TEXT, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)) { showPassword = !showPassword }
         }
-        val short = mode == AuthMode.SIGN_UP && password.length < MIN_PASSWORD
         if (mode == AuthMode.SIGN_UP) {
             if (short && password.isNotEmpty()) Problem("At least $MIN_PASSWORD characters: ${MIN_PASSWORD - password.length} more")
             else Txt("At least $MIN_PASSWORD characters. Your password goes to this backend only.", Type.small, colors.muted)
@@ -188,14 +216,50 @@ fun AccountPanel(account: AccountView, actions: Actions) {
                 Txt(if (mode == AuthMode.SIGN_IN) "Signing in…" else "Creating your account…", Type.bodyStrong, modifier = Modifier.padding(start = 10.dp))
             }
         } else {
-            val ready = email.isNotEmpty() && !badEmail && password.isNotEmpty() && !short
-            Action(mode.label, ButtonKind.PRIMARY, enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                if (mode == AuthMode.SIGN_IN) actions.signIn(email, password) else actions.signUp(email, password)
-                password = ""
-            }
+            Action(mode.label, ButtonKind.PRIMARY, enabled = ready, modifier = Modifier.fillMaxWidth(), onClick = submit)
         }
         account.authMessage?.let { message ->
             if (account.authFailed) Problem(message) else Txt(message, Type.body, colors.positive, Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+/** Full-screen sign-in loading and error view so the user always sees what happened. */
+@Composable
+fun AuthStatusScreen(overlay: AuthOverlay, actions: Actions) {
+    val colors = Theme.colors
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(colors.ground)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Panel(Modifier.widthIn(max = 460.dp)) {
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LogoMark(44.dp)
+                when (overlay) {
+                    is AuthOverlay.Loading -> {
+                        Spinner()
+                        Txt(overlay.title, Type.title, modifier = Modifier.semantics { heading() })
+                        Txt(overlay.detail, Type.body, colors.muted)
+                    }
+                    is AuthOverlay.Error -> {
+                        Pill("Sign-in failed", colors.pillNegativeBg, colors.pillNegativeInk)
+                        Txt(overlay.title, Type.title, modifier = Modifier.semantics { heading() })
+                        Txt(overlay.detail, Type.body, colors.muted)
+                        Spacer(Modifier.height(4.dp))
+                        Action("Try again", ButtonKind.PRIMARY, modifier = Modifier.fillMaxWidth()) {
+                            actions.dismissAuthOverlay()
+                        }
+                    }
+                }
+            }
         }
     }
 }

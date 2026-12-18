@@ -23,6 +23,16 @@ import org.organiza.sync.BackendKind
 @Immutable
 data class Upcoming(val label: String, val time: String, val length: String)
 
+/** Full-screen status shown while signing in/up or when authentication fails. */
+@Immutable
+sealed interface AuthOverlay {
+    @Immutable
+    data class Loading(val title: String, val detail: String) : AuthOverlay
+
+    @Immutable
+    data class Error(val title: String, val detail: String) : AuthOverlay
+}
+
 /** The backend choice and account, for onboarding and Profile (ADR-0015). A null kind is local only. */
 @Immutable
 data class AccountView(
@@ -37,6 +47,7 @@ data class AccountView(
     /** What the last sign-in or sign-up said, shown under the form; [authFailed] when it went wrong. */
     val authMessage: String? = null,
     val authFailed: Boolean = false,
+    val authOverlay: AuthOverlay? = null,
 )
 
 enum class UsageSpan(val label: String) { DAY("Day"), WEEK("Week"), MONTH("Month"), RANGE("Range") }

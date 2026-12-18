@@ -86,6 +86,7 @@ interface Actions {
     fun signUp(email: String, password: String)
     fun signOut()
     fun deleteAccount()
+    fun dismissAuthOverlay() {}
 
     /** The copilot's memory of the person, in their own words (ADR-0033). */
     fun saveAboutMe(text: String)

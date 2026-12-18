@@ -61,6 +61,8 @@ fun OrganizaRoot(ui: UiSnapshot, actions: Actions, request: Pair<Route, Long>? =
     ui.unlockReason?.let { UnlockDialog(it, actions) }
     // The habit pause covers the app too (ADR-0043).
     ui.nudge?.let { return org.organiza.feature.habits.HabitNudgeScreen(it, actions) }
+    // Full-screen sign-in loading and error overlay so auth status is never missed.
+    ui.account.authOverlay?.let { return org.organiza.feature.sync.AuthStatusScreen(it, actions) }
     val open: (Route) -> Unit = { stack.add(it) }
     val back: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
     BackHandler(enabled = stack.isNotEmpty() && !ui.onboarding) { back() }
@@ -79,8 +81,8 @@ fun OrganizaRoot(ui: UiSnapshot, actions: Actions, request: Pair<Route, Long>? =
         }
         val onTab = !ui.onboarding && route == null
         // A desktop window takes two columns of panels on the tabs; forms opened on top keep a reading width.
-        // The calendar sets its month beside the chosen day, so it takes the frame's width like a tab.
-        val fullWidth = onTab || (route == Route.AGENDA && !ui.onboarding)
+        // The calendar and copilot use the frame's full width on desktop so no dead right-hand space remains.
+        val fullWidth = onTab || ((route == Route.AGENDA || route == Route.COPILOT) && !ui.onboarding)
         val twoColumns = wide && fullWidth && maxWidth >= TWO_COLUMNS
         val page: @Composable (Modifier) -> Unit = { modifier ->
             // One frame for every page on a desktop: 1200dp, centred, so tabs and opened screens share a left edge.
