@@ -275,7 +275,8 @@ private fun DayPanel(day: LocalDate, blocks: List<CalendarBlock>, actions: Actio
         }
         Spacer(Modifier.height(12.dp))
         if (event) {
-            Segmented(REMINDERS.map { it.first }, remind, { it }) { remind = it }
+            Txt("Reminder", Type.bodyStrong, modifier = Modifier.padding(bottom = 6.dp))
+            ReminderGrid(REMINDERS.map { it.first }, remind) { remind = it }
             Spacer(Modifier.height(8.dp))
             Txt("A reminder rings on this device. The title never leaves it.", Type.small, colors.muted)
         } else {
@@ -294,6 +295,35 @@ private fun DayPanel(day: LocalDate, blocks: List<CalendarBlock>, actions: Actio
                 }
             }
             if (editing != null) Action("Cancel", ButtonKind.SECONDARY) { editing = null }
+        }
+    }
+}
+
+/** Clean 2x2 grid of reminder options so labels never clip or squash on narrow phone screens. */
+@Composable
+private fun ReminderGrid(options: List<String>, selectedOption: String, onSelect: (String) -> Unit) {
+    val colors = Theme.colors
+    val shape = RoundedCornerShape(Space.radiusControl)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { option ->
+                    val chosen = option == selectedOption
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = Space.target)
+                            .background(if (chosen) colors.primary else colors.surface, shape)
+                            .border(Space.stroke, if (chosen) colors.primary else colors.border, shape)
+                            .clickable(role = Role.RadioButton) { onSelect(option) }
+                            .semantics { selected = chosen }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Txt(option, Type.bodyStrong, if (chosen) colors.onPrimary else colors.text, maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }

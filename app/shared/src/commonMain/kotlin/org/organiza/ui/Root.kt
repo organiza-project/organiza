@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -101,40 +100,40 @@ fun OrganizaRoot(ui: UiSnapshot, actions: Actions, request: Pair<Route, Long>? =
             // One frame for every page on a desktop: 1200dp, centred, so tabs and opened screens share a left edge.
             // Opened screens keep a 720dp reading width from that edge; a phone, and onboarding, are one 720dp column.
             Box(modifier) {
-                Column(
+                Box(
                     Modifier
                         .fillMaxSize()
-                        .verticalScroll(scroll)
-                        .wrapContentWidth(Alignment.CenterHorizontally)
-                        .widthIn(max = if (wide && !ui.onboarding) 1200.dp else 720.dp)
-                        // Always the frame's full width, so a narrow screen starts at the same edge, not centred.
-                        .fillMaxWidth()
-                        .padding(start = Space.margin, end = Space.margin, top = if (wide) 12.dp else 0.dp, bottom = Space.margin),
-                    verticalArrangement = Arrangement.spacedBy(Space.gap),
+                        .verticalScroll(scroll),
+                    contentAlignment = Alignment.TopCenter,
                 ) {
-                    CompositionLocalProvider(LocalTwoColumns provides twoColumns) {
-                        Column(if (fullWidth) Modifier.fillMaxWidth() else Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-                            when {
-                                ui.onboarding -> OnboardingScreen(ui, actions)
-                                route == Route.NEW_HABIT -> NewHabitScreen(ui, actions, editingHabitId, back)
-                                route == Route.AGENDA -> CalendarScreen(ui, actions, back, open)
-                                route == Route.IMPORT -> ImportScreen(ui, actions, back, open)
-                                route == Route.DICTATION -> DictationScreen(ui, actions, back)
-                                route == Route.COPILOT -> CopilotScreen(ui, actions, back)
-                                tab == Tab.HOME -> HomeScreen(ui, actions, open, editHabit) { tab = it }
-                                tab == Tab.HABITS -> HabitsScreen(ui, actions, open, editHabit)
-                                tab == Tab.NOTES -> NotesScreen(ui, actions)
-                                tab == Tab.METRICS -> MetricsScreen(ui, actions)
-                                else -> ProfileScreen(ui, actions)
+                    Column(
+                        Modifier
+                            .widthIn(max = if (wide && !ui.onboarding) 1200.dp else 720.dp)
+                            .fillMaxWidth()
+                            .padding(start = Space.margin, end = Space.margin, top = if (wide) 12.dp else 0.dp, bottom = Space.margin),
+                        verticalArrangement = Arrangement.spacedBy(Space.gap),
+                    ) {
+                        CompositionLocalProvider(LocalTwoColumns provides twoColumns) {
+                            Column(if (fullWidth) Modifier.fillMaxWidth() else Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(Space.gap)) {
+                                when {
+                                    ui.onboarding -> OnboardingScreen(ui, actions)
+                                    route == Route.NEW_HABIT -> NewHabitScreen(ui, actions, editingHabitId, back)
+                                    route == Route.AGENDA -> CalendarScreen(ui, actions, back, open)
+                                    route == Route.IMPORT -> ImportScreen(ui, actions, back, open)
+                                    route == Route.DICTATION -> DictationScreen(ui, actions, back)
+                                    route == Route.COPILOT -> CopilotScreen(ui, actions, back)
+                                    tab == Tab.HOME -> HomeScreen(ui, actions, open, editHabit) { tab = it }
+                                    tab == Tab.HABITS -> HabitsScreen(ui, actions, open, editHabit)
+                                    tab == Tab.NOTES -> NotesScreen(ui, actions)
+                                    tab == Tab.METRICS -> MetricsScreen(ui, actions)
+                                    else -> ProfileScreen(ui, actions)
+                                }
                             }
                         }
                     }
                 }
-                // The page ends at its last panel. The copilot button steps aside there instead of
-                // padding every page with empty space for it. A wide window has it in the sidebar.
-                // Derived, so the page recomposes when the answer flips, not on every frame of a scroll.
-                val atEnd by remember(scroll) { derivedStateOf { scroll.maxValue > 0 && scroll.value >= scroll.maxValue - END_SLACK } }
-                FadingFab(onTab && !wide && !atEnd, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { open(Route.COPILOT) }
+                // Isolated scroll observer: crossing the bottom threshold never recomposes the page mid-fling.
+                FadingFab(scroll, onTab && !wide, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { open(Route.COPILOT) }
             }
         }
         if (wide && !ui.onboarding) {
@@ -153,10 +152,11 @@ fun OrganizaRoot(ui: UiSnapshot, actions: Actions, request: Pair<Route, Long>? =
     }
 }
 
-/** The copilot button, faded out at the end of a page so it never covers the last panel. */
+/** The copilot button, faded out at the end of a page without recomposing the scrolling content. */
 @Composable
-private fun FadingFab(visible: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    AnimatedVisibility(visible, modifier, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) { CopilotFab(onClick = onClick) }
+private fun FadingFab(scroll: ScrollState, allowed: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val atEnd by remember(scroll) { derivedStateOf { scroll.maxValue > 0 && scroll.value >= scroll.maxValue - END_SLACK } }
+    AnimatedVisibility(allowed && !atEnd, modifier, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) { CopilotFab(onClick = onClick) }
 }
 
 // Wide enough, sidebar included, for two columns of panels of a readable width.

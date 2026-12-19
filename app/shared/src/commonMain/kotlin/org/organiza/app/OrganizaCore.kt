@@ -757,9 +757,11 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
             }
         }
         platform.onMain {
-            uiState.value = snapshot
-            platform.showWidgets(snapshot.widget)
-            platform.showNudge(snapshot.nudge != null)
+            if (uiState.value != snapshot) {
+                uiState.value = snapshot
+                platform.showWidgets(snapshot.widget)
+                platform.showNudge(snapshot.nudge != null)
+            }
         }
     }
 

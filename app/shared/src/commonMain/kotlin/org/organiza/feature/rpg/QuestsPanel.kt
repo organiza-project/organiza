@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import org.organiza.ui.*
 import org.organiza.presentation.Rank
+import org.organiza.presentation.TimeInput
 import org.organiza.storage.RpgKind
 
 private val EDGE = 2.dp
@@ -90,14 +91,18 @@ fun QuestsPanel(rpg: RpgView, actions: Actions, open: (Route) -> Unit, hero: Boo
         Field(title, { title = it }, "New ${single(kind)}", Modifier.weight(1f))
         Box(Modifier.padding(bottom = 12.dp)) {
             Action("Add", ButtonKind.PRIMARY, enabled = title.isNotBlank()) {
-                actions.addQuest(kind, title, if (kind == RpgKind.DAILY && newRemind) newMinute else null)
+                actions.addQuest(kind, title, if (hero && kind == RpgKind.DAILY && newRemind) newMinute else null)
                 title = ""
                 newRemind = false
             }
         }
     }
-    if (kind == RpgKind.DAILY) {
-        SwitchRow("Daily reminder", "Notify on this device if still open", newRemind) { newRemind = it }
+    if (hero && kind == RpgKind.DAILY) {
+        SwitchRow(
+            "Remind me for this daily",
+            "Sends a notification at the chosen time if you haven't checked it off yet",
+            newRemind,
+        ) { newRemind = it }
         if (newRemind) ClockField("Remind me at", newMinute) { newMinute = it }
     }
 }
@@ -190,7 +195,7 @@ private fun TaskCard(task: RpgTaskView, actions: Actions) {
         if (editing) {
             Field(draft, { draft = it.take(80) }, "Title")
             if (task.kind == RpgKind.DAILY) {
-                SwitchRow("Reminder", "Notify on this device if still open", remind) { remind = it }
+                SwitchRow("Daily reminder", "Sends a notification at this time if still unchecked", remind) { remind = it }
                 if (remind) ClockField("Remind me at", minute) { minute = it }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -218,8 +223,7 @@ private fun TaskCard(task: RpgTaskView, actions: Actions) {
             Column(Modifier.weight(1f)) {
                 Txt(task.title, Type.bodyStrong, if (task.done) colors.muted else colors.text, maxLines = 2)
                 task.reminderMinute?.let { m ->
-                    val label = "%02d:%02d".format(m / 60, m % 60)
-                    Txt("Reminder $label", Type.small, colors.muted)
+                    Txt("Reminder ${TimeInput.label(m, twelveHour = true)}", Type.small, colors.muted)
                 }
             }
             if (task.kind == RpgKind.HABIT) {

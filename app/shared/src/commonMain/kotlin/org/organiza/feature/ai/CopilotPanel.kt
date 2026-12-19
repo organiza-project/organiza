@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import java.time.format.TextStyle
 import java.util.Locale
 import org.organiza.ai.AiVendor
+import org.organiza.presentation.TimeInput
 import org.organiza.ui.Action
 import org.organiza.ui.Actions
 import org.organiza.ui.ButtonKind
@@ -51,7 +52,7 @@ fun CopilotPanel(ui: UiSnapshot, actions: Actions) {
             advice.focusBlocks.forEachIndexed { index, block ->
                 if (index > 0) Rule()
                 val day = block.day.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-                val start = "%02d:%02d".format(block.startMinute / 60, block.startMinute % 60)
+                val start = TimeInput.label(block.startMinute, twelveHour = true)
                 Txt(block.label, Type.bodyStrong)
                 Txt("$day $start · ${block.minutes} min", Type.small, colors.muted)
             }

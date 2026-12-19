@@ -69,22 +69,21 @@ fun MinutesField(label: String, minutes: Int, range: IntRange, presets: List<Int
 }
 
 /**
- * A time of day as two boxes on the number pad: two digits in the hour box move on to the
- * minutes by themselves. AM and PM appear when the phone keeps a 12 hour clock.
+ * A time of day as two boxes on the number pad with an AM/PM toggle next to them: two digits in
+ * the hour box move on to the minutes by themselves. Always uses 12-hour AM/PM for clarity.
  */
 @Composable
 fun ClockField(label: String, minuteOfDay: Int, onChange: (Int) -> Unit) {
     val colors = Theme.colors
-    val twelveHour = !is24HourClock()
     val startHour = minuteOfDay / 60
     var hour by rememberSaveable {
-        mutableStateOf(if (twelveHour) (if (startHour % 12 == 0) 12 else startHour % 12).toString() else "%02d".format(startHour))
+        mutableStateOf((if (startHour % 12 == 0) 12 else startHour % 12).toString())
     }
     var minute by rememberSaveable { mutableStateOf("%02d".format(minuteOfDay % 60)) }
     var pm by rememberSaveable { mutableStateOf(startHour >= 12) }
     val minutesBox = remember { FocusRequester() }
-    val read = TimeInput.clock(hour, minute, pm.takeIf { twelveHour })
-    fun update() = TimeInput.clock(hour, minute, pm.takeIf { twelveHour })?.let(onChange)
+    val read = TimeInput.clock(hour, minute, pm)
+    fun update() = TimeInput.clock(hour, minute, pm)?.let(onChange)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Txt(label, Type.bodyStrong, modifier = Modifier.padding(bottom = 6.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -98,14 +97,12 @@ fun ClockField(label: String, minuteOfDay: Int, onChange: (Int) -> Unit) {
                 minute = raw
                 update()
             }
-            if (twelveHour) {
-                Column(Modifier.width(112.dp).padding(start = 4.dp)) {
-                    Segmented(listOf(false, true), pm, { if (it) "PM" else "AM" }) { pm = it; update() }
-                }
+            Column(Modifier.width(116.dp).padding(start = 4.dp)) {
+                Segmented(listOf(false, true), pm, { if (it) "PM" else "AM" }) { pm = it; update() }
             }
         }
         Txt(
-            read?.let { "Set for ${TimeInput.label(it, twelveHour)}" } ?: if (twelveHour) "Hours 1 to 12, minutes 0 to 59" else "Hours 0 to 23, minutes 0 to 59",
+            read?.let { "Set for ${TimeInput.label(it, twelveHour = true)}" } ?: "Hours 1 to 12, minutes 0 to 59",
             Type.small,
             if (read != null) colors.muted else colors.negative,
             Modifier.padding(top = 6.dp),
