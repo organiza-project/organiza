@@ -1,38 +1,53 @@
 package org.organiza.feature.blocker
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.key
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import org.organiza.presentation.Device
-import org.organiza.ui.*
+import java.time.Duration
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.organiza.enforcement.FeedTimeTracker
 import org.organiza.enforcement.ShortFormFeed
+import org.organiza.presentation.Device
+import org.organiza.presentation.Format
+import org.organiza.ui.*
 
-/** The distraction blocker hub, inside Metrics (ADR-0021): the focus list, daily limits and short video switches. */
+/** The distraction blocker hub, inside Metrics (ADR-0021): short video feeds, daily limits, focus list and sites. */
 @Composable
 fun BlockerHub(ui: UiSnapshot, actions: Actions, openApp: MutableState<String?> = rememberSaveable { mutableStateOf(null) }) {
     val colors = Theme.colors
@@ -40,43 +55,50 @@ fun BlockerHub(ui: UiSnapshot, actions: Actions, openApp: MutableState<String?> 
     var showAll by rememberSaveable { mutableStateOf(false) }
     var site by rememberSaveable { mutableStateOf("") }
     var search by rememberSaveable { mutableStateOf("") }
+    var openFeed by rememberSaveable { mutableStateOf<ShortFormFeed?>(null) }
     Txt("Distraction blocker", Type.section, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
     // Reels and Shorts are paused inside the phone apps; a computer has no such apps to reach into.
     if (ui.device == Device.PHONE) Panel {
         PanelHeader("Inside apps")
-        FeedControlRow(
+        FeedAppCard(
             pkg = "com.instagram.android",
             fallback = Glyph.CAMERA,
-            title = "Block Reels tab only",
-            description = "Instagram stays open; block Reels all day or set a daily time limit",
+            appTitle = "Instagram Reels",
+            blockTitle = "Block Reels",
             feed = ShortFormFeed.INSTAGRAM_REELS,
             blocked = hub.blockReels,
             limitMinutes = hub.feedLimits[ShortFormFeed.INSTAGRAM_REELS],
             usedMinutes = hub.feedUsedMinutes[ShortFormFeed.INSTAGRAM_REELS] ?: 0,
+            open = openFeed == ShortFormFeed.INSTAGRAM_REELS,
+            onToggle = { openFeed = if (openFeed == ShortFormFeed.INSTAGRAM_REELS) null else ShortFormFeed.INSTAGRAM_REELS },
             actions = actions,
         )
         Rule()
-        FeedControlRow(
+        FeedAppCard(
             pkg = "com.google.android.youtube",
             fallback = Glyph.PLAY,
-            title = "Block YT Shorts",
-            description = "YouTube stays open; block Shorts all day or set a daily time limit",
+            appTitle = "YouTube Shorts",
+            blockTitle = "Block Shorts",
             feed = ShortFormFeed.YOUTUBE_SHORTS,
             blocked = hub.blockShorts,
             limitMinutes = hub.feedLimits[ShortFormFeed.YOUTUBE_SHORTS],
             usedMinutes = hub.feedUsedMinutes[ShortFormFeed.YOUTUBE_SHORTS] ?: 0,
+            open = openFeed == ShortFormFeed.YOUTUBE_SHORTS,
+            onToggle = { openFeed = if (openFeed == ShortFormFeed.YOUTUBE_SHORTS) null else ShortFormFeed.YOUTUBE_SHORTS },
             actions = actions,
         )
         Rule()
-        FeedControlRow(
+        FeedAppCard(
             pkg = "com.facebook.katana",
             fallback = Glyph.PLAY,
-            title = "Block Facebook Reels",
-            description = "Facebook stays open; block Reels all day or set a daily time limit",
+            appTitle = "Facebook Reels",
+            blockTitle = "Block Facebook Reels",
             feed = ShortFormFeed.FACEBOOK_REELS,
             blocked = hub.blockFacebookReels,
             limitMinutes = hub.feedLimits[ShortFormFeed.FACEBOOK_REELS],
             usedMinutes = hub.feedUsedMinutes[ShortFormFeed.FACEBOOK_REELS] ?: 0,
+            open = openFeed == ShortFormFeed.FACEBOOK_REELS,
+            onToggle = { openFeed = if (openFeed == ShortFormFeed.FACEBOOK_REELS) null else ShortFormFeed.FACEBOOK_REELS },
             actions = actions,
         )
     }
@@ -102,7 +124,7 @@ fun BlockerHub(ui: UiSnapshot, actions: Actions, openApp: MutableState<String?> 
             if (found.isEmpty()) Txt("No app matches.", Type.body, colors.muted)
             found.groupBy { it.category }.toSortedMap().forEach { (category, apps) ->
                 Txt(category, Type.small, colors.muted, Modifier.padding(top = 12.dp, bottom = 4.dp))
-                apps.forEach { app -> PickRow(app, actions) }
+                apps.forEach { app -> PickRow(app, actions) { open = app.pkg } }
             }
         }
     }
@@ -120,44 +142,70 @@ fun BlockerHub(ui: UiSnapshot, actions: Actions, openApp: MutableState<String?> 
     }
 }
 
-private val FEED_LIMIT_CHOICES: List<Int?> = listOf(null, 10, 15, 30, 60)
-
-/** Full block switch plus optional daily time-limit selector for a short-form feed. */
+/**
+ * Expandable short-form feed row: tap to expand -> Block Reels/Shorts toggle + Daily usage limit toggle
+ * (which prompts for preset/custom minutes and collapses back to a toggle once set).
+ */
 @Composable
-private fun FeedControlRow(
+private fun FeedAppCard(
     pkg: String,
     fallback: Glyph,
-    title: String,
-    description: String,
+    appTitle: String,
+    blockTitle: String,
     feed: ShortFormFeed,
     blocked: Boolean,
     limitMinutes: Int?,
     usedMinutes: Int,
+    open: Boolean,
+    onToggle: () -> Unit,
     actions: Actions,
 ) {
     val colors = Theme.colors
+    val turn by animateFloatAsState(if (open) 90f else 0f)
+    val summary = when {
+        blocked -> "Blocked"
+        limitMinutes != null -> "${usedMinutes}m / ${Format.duration(Duration.ofMinutes(limitMinutes.toLong()))}"
+        else -> "Off"
+    }
     Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(pkg, 36.dp, fallback)
-            Box(Modifier.weight(1f).padding(start = 12.dp)) {
-                SwitchRow(title, description, blocked) { actions.setFeed(feed, it) }
-            }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = Space.target)
+                .clickable(role = Role.Button, onClick = onToggle)
+                .semantics { stateDescription = if (open) "Open" else "Closed" }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(pkg, 32.dp, fallback)
+            Txt(appTitle, Type.bodyStrong, modifier = Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1)
+            Txt(summary, Type.small, if (blocked || limitMinutes != null) colors.text else colors.muted, maxLines = 1)
+            Icon(Glyph.NEXT, colors.muted, modifier = Modifier.padding(start = 8.dp).rotate(turn))
         }
-        if (!blocked) {
-            val status = if (limitMinutes != null) "Daily limit: $usedMinutes / $limitMinutes min today" else "Or limit daily usage:"
-            Txt(status, Type.small, colors.muted, Modifier.padding(start = 48.dp, top = 4.dp, bottom = 6.dp))
-            Box(Modifier.padding(start = 48.dp)) {
-                Segmented(FEED_LIMIT_CHOICES, limitMinutes, { m -> if (m == null) "Off" else "${m}m" }) { chosen ->
-                    actions.setFeedLimit(feed, chosen)
+        AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Column(Modifier.fillMaxWidth().padding(start = 44.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SwitchRow(blockTitle, "The app stays open; only this feed is blocked all day", blocked) {
+                    actions.setFeed(feed, it)
                 }
+                if (!blocked) {
+                    DailyLimitToggleControl(
+                        stateKey = "feed-limit-${feed.name}",
+                        limitMinutes = limitMinutes,
+                        usedMinutes = usedMinutes,
+                        range = FeedTimeTracker.LIMIT_MINUTES,
+                        offDescription = "Off. Turn on to set a daily time limit for this feed",
+                        onSet = { minutes -> actions.setFeedLimit(feed, minutes) },
+                    )
+                }
+                Action("Done", ButtonKind.SECONDARY, modifier = Modifier.align(Alignment.End), onClick = onToggle)
             }
         }
     }
 }
 
-/** One app to pick: its icon, name and today's use, with quick add to the list or a daily limit. */
+/** One app to pick: its icon, name and today's use, with quick add to the focus list or daily limit. */
 @Composable
-private fun PickRow(app: HubApp, actions: Actions) {
+private fun PickRow(app: HubApp, actions: Actions, onOpen: () -> Unit) {
     val colors = Theme.colors
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         AppIcon(app.pkg)
@@ -165,7 +213,7 @@ private fun PickRow(app: HubApp, actions: Actions) {
             Txt(app.label, Type.bodyStrong, maxLines = 1)
             Txt("${app.usedMinutes} min today", Type.small, colors.muted)
         }
-        Action("Limit", ButtonKind.TEXT) { actions.setLimit(app.pkg, 60) }
+        Action("Limit", ButtonKind.TEXT) { actions.setLimit(app.pkg, 30); onOpen() }
         Spacer(Modifier.width(8.dp))
         Action("Block", ButtonKind.SECONDARY) { actions.setFocusApp(app.pkg, true) }
     }

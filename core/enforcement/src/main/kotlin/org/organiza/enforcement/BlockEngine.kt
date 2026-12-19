@@ -90,9 +90,9 @@ public class BlockEngine(
     private fun stillBlocked(target: BlockTarget): Boolean = when (target) {
         is BlockTarget.App -> blockList.blocks(target.app)
         is BlockTarget.Site -> target.entry in blockList.domains
-        is BlockTarget.ShortForm, is BlockTarget.Guard -> sessionActive
-        // A daily limit holds all day, with or without a session (ADR-0018).
-        is BlockTarget.Limit -> true
+        is BlockTarget.Guard -> sessionActive
+        // All-day short-form blocks, feed limits and daily app limits hold with or without a session (ADR-0018, ADR-0045).
+        is BlockTarget.ShortForm, is BlockTarget.Limit -> true
     }
 
     public companion object {

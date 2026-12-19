@@ -84,9 +84,12 @@ class WireframeScreensTest {
             usageAllowed = true,
         )
         show { BlockerHub(UiSnapshot(hub = hub), actions) }
-        compose.onNodeWithText("Block Reels tab only").performClick()
+        compose.onNodeWithText("Instagram Reels").performClick()
+        compose.onNodeWithText("Block Reels").performClick()
         compose.onNodeWithText("Instagram").performScrollTo().performClick()
-        compose.onNodeWithText("Daily limit").performScrollTo().performClick()
+        compose.onNodeWithText("Daily usage limit").performScrollTo().performClick()
+        compose.onNodeWithText("1 h").performScrollTo().performClick()
+        compose.onNodeWithText("Set limit").performScrollTo().performClick()
         assertEquals(listOf("setFeed INSTAGRAM_REELS true", "setLimit com.instagram.android 60"), actions.calls)
     }
 

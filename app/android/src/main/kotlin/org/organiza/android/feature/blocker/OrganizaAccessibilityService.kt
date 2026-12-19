@@ -57,6 +57,7 @@ class OrganizaAccessibilityService : AccessibilityService() {
     private val limitWorker = Executors.newSingleThreadExecutor()
     private var ignored: Set<PackageName> = emptySet()
     private var current: PackageName? = null
+    private var currentWindowClass: String? = null
     private val limitTick = Runnable { current?.let(::checkLimit) }
     private val feedLimitTick = Runnable {
         val blockEngine = engine ?: return@Runnable
@@ -122,12 +123,14 @@ class OrganizaAccessibilityService : AccessibilityService() {
                 blockEngine.onForeground(source)
                 if (source !in ignored) {
                     current = source
+                    currentWindowClass = event.className?.toString()
                     checkLimit(source)
+                    inspect(source, policy, blockEngine)
                 }
-                inspect(source, policy, blockEngine)
                 app.core.requestReconcile()
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                if (source in ignored) return
                 val now = SystemClock.elapsedRealtime()
                 val wait = INSPECTION_INTERVAL_MS - (now - lastInspection)
                 if (wait > 0) {
@@ -168,7 +171,7 @@ class OrganizaAccessibilityService : AccessibilityService() {
         } else if (activeFeed != null) {
             val remaining = app.core.hub.feedRemainingMillis(activeFeed, now)
             if (remaining != null) {
-                main.postDelayed(feedLimitTick, remaining + LIMIT_GRACE_MS)
+                main.postDelayed(feedLimitTick, minOf(remaining + LIMIT_GRACE_MS, FEED_HEARTBEAT_MS))
             }
         }
     }
@@ -201,26 +204,49 @@ class OrganizaAccessibilityService : AccessibilityService() {
         val readUrl = urlBarId != null
         val readText = policy.strict && ContentPolicy.isGuarded(source)
         val readIds = feeds.isNotEmpty()
+        val readHints = feeds.isNotEmpty() && ContentPolicy.isShortFormApp(source)
         if (!readUrl && !readText && !readIds) return null
         val root = rootInActiveWindow ?: return null
         if (root.packageName?.toString() != source.value) return null
         val url = urlBarId?.let { root.findAccessibilityNodeInfosByViewId(it).firstOrNull()?.text?.toString() }
         val viewIds = mutableSetOf<String>()
         val text = mutableSetOf<String>()
+        val hints = mutableSetOf<ShortFormFeed>()
         if (readText || readIds) {
-            walk(root, viewIds.takeIf { readIds }, text.takeIf { readText })
+            walk(
+                root = root,
+                source = source,
+                viewIds = viewIds.takeIf { readIds },
+                text = text.takeIf { readText },
+                hints = hints.takeIf { readHints },
+            )
         }
-        return ScreenSnapshot(source, url, viewIds, text)
+        val windowClass = currentWindowClass.takeIf { current == source }
+        return ScreenSnapshot(source, url, viewIds, text, windowClass, hints)
     }
 
-    private fun walk(root: AccessibilityNodeInfo, viewIds: MutableSet<String>?, text: MutableSet<String>?) {
+    private fun walk(
+        root: AccessibilityNodeInfo,
+        source: PackageName,
+        viewIds: MutableSet<String>?,
+        text: MutableSet<String>?,
+        hints: MutableSet<ShortFormFeed>?,
+    ) {
         val pending = ArrayDeque(listOf(root))
         var visited = 0
         while (pending.isNotEmpty() && visited < MAX_NODES) {
-            val node = pending.removeLast()
+            val node = pending.removeFirst()
             visited++
             node.viewIdResourceName?.let { viewIds?.add(it) }
             node.text?.let { text?.add(it.toString()) }
+            if (hints != null && node.isVisibleToUser) {
+                ContentPolicy.feedHintForNode(
+                    app = source,
+                    text = node.text?.toString(),
+                    contentDescription = node.contentDescription?.toString(),
+                    selected = node.isSelected,
+                )?.let(hints::add)
+            }
             for (index in 0 until node.childCount) node.getChild(index)?.let(pending::addLast)
         }
     }
@@ -276,5 +302,6 @@ class OrganizaAccessibilityService : AccessibilityService() {
         const val MAX_NODES = 2000
         const val PASS_GRACE_MS = 250L
         const val LIMIT_GRACE_MS = 1_000L
+        const val FEED_HEARTBEAT_MS = 60_000L
     }
 }

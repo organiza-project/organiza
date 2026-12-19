@@ -169,7 +169,11 @@ class DesktopAppTest {
         actions.cancelUnlock()
 
         actions.setFeedLimit(org.organiza.enforcement.ShortFormFeed.INSTAGRAM_REELS, 30)
-        eventually("raising feed limit waits") { core.uiState.value.unlockReason == "Raise the daily short video limit" }
+        eventually("changing feed limit waits") { core.uiState.value.unlockReason == "Change the daily short video limit" }
+        actions.cancelUnlock()
+
+        actions.setFeedLimit(org.organiza.enforcement.ShortFormFeed.INSTAGRAM_REELS, 10)
+        eventually("lowering active feed limit also waits") { core.uiState.value.unlockReason == "Change the daily short video limit" }
         actions.cancelUnlock()
 
         // Non-setting actions (calendar blocks, unlinking devices) do not trigger lockout.
@@ -271,7 +275,7 @@ class DesktopAppTest {
         setContent { OrganizaTheme { OrganizaRoot(core.uiState.value, actions) } }
         openTab("Metrics")
         waitUntilExactlyOneExists(hasText("Your apps"), 5_000)
-        onNodeWithText("Block Reels tab only").assertDoesNotExist()
+        onNodeWithText("Instagram Reels").assertDoesNotExist()
         onNodeWithText("Block YT Shorts").assertDoesNotExist()
     }
 

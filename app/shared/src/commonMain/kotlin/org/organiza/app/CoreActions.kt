@@ -150,9 +150,9 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
 
     override fun setLimit(pkg: String, minutes: Long?) {
         val current = core.hub.limits.entries.firstOrNull { it.key.value == pkg }?.value?.toMinutes()
-        // Adding or lowering a limit is always allowed; removing or raising one is loosening.
-        val loosens = current != null && (minutes == null || minutes > current)
-        core.guard(if (minutes == null) "Remove the limit on ${label(pkg)}" else "Raise the limit on ${label(pkg)}", loosens) {
+        // Setting a brand-new limit is always allowed; removing or changing an active limit requires Lockout when enabled.
+        val guarded = current != null && minutes != current
+        core.guard(if (minutes == null) "Remove the limit on ${label(pkg)}" else "Change the limit on ${label(pkg)}", guarded) {
             core.hub.setLimit(pkg, minutes)
         }
     }
@@ -161,8 +161,8 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
 
     override fun setFeedLimit(feed: ShortFormFeed, minutes: Int?) {
         val current = core.hub.feedLimits[feed]
-        val loosens = current != null && (minutes == null || minutes > current)
-        core.guard(if (minutes == null) "Remove the daily short video limit" else "Raise the daily short video limit", loosens) {
+        val guarded = current != null && minutes != current
+        core.guard(if (minutes == null) "Remove the daily short video limit" else "Change the daily short video limit", guarded) {
             core.hub.setFeedLimit(feed, minutes)
         }
     }

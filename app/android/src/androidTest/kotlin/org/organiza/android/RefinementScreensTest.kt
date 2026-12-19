@@ -58,17 +58,17 @@ class RefinementScreensTest {
         show { UsageDashboard(UiSnapshot(hub = hub), actions) }
         compose.onNodeWithText("1h 35m / 2h").assertExists()
         compose.onNodeWithText("Maps").assertDoesNotExist()
-        // A card stays one line until tapped; then it opens in place.
+        // A card stays one line until tapped; then it expands in place.
         compose.onNodeWithText("Block Reels").assertDoesNotExist()
         compose.onNodeWithText("Instagram").performClick()
         compose.onNodeWithText("Block Reels").performClick()
-        // A typed or tapped limit is saved when the card closes, never on each digit.
-        compose.onNodeWithText("1 h 30").performClick()
-        assertEquals(listOf("setFeed INSTAGRAM_REELS true"), actions.calls)
+        compose.onNodeWithText("Change limit").performClick()
+        compose.onNodeWithText("1 h").performClick()
+        compose.onNodeWithText("Set limit").performClick()
         compose.onNodeWithText("Done").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Block Reels").assertDoesNotExist()
-        assertEquals(listOf("setFeed INSTAGRAM_REELS true", "setLimit com.instagram.android 90"), actions.calls)
+        assertEquals(listOf("setFeed INSTAGRAM_REELS true", "setLimit com.instagram.android 60"), actions.calls)
     }
 
     @Test

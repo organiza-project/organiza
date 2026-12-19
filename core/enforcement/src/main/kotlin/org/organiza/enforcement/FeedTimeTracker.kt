@@ -97,7 +97,7 @@ public class FeedTimeTracker {
 
     public companion object {
         /** Allowed daily limit range for a short-form feed, in minutes. */
-        public val LIMIT_MINUTES: IntRange = 5..180
+        public val LIMIT_MINUTES: IntRange = 1..480
 
         // Cap a single un-flushed stretch to 10 minutes so a missed screen-off event never eats a whole day.
         private const val MAX_TICK_SECONDS = 600L

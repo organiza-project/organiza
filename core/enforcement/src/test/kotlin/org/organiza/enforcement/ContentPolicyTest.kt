@@ -143,5 +143,22 @@ class ContentPolicyTest {
         val shortsUrl = ScreenSnapshot(chrome, urlBarText = "m.youtube.com/shorts/abc")
         assertEquals(null, policy.target(shortsUrl, list, setOf(ShortFormFeed.INSTAGRAM_REELS), false))
         assertEquals(BlockTarget.ShortForm(chrome), policy.target(shortsUrl, list, setOf(ShortFormFeed.YOUTUBE_SHORTS), false))
+        val fbReels = ScreenSnapshot(chrome, urlBarText = "m.facebook.com/reel/12345")
+        assertEquals(BlockTarget.ShortForm(chrome), policy.target(fbReels, list, setOf(ShortFormFeed.FACEBOOK_REELS), false))
+    }
+
+    @Test
+    fun `facebook reels are detected by activity class, obfuscated view id, or visible player markers`() {
+        val facebook = pkg("com.facebook.katana")
+        val fbOnly = setOf(ShortFormFeed.FACEBOOK_REELS)
+        val byActivity = ScreenSnapshot(facebook, windowClass = "com.facebook.fbshorts.viewer.activity.FbShortsViewerActivity")
+        assertEquals(BlockTarget.ShortForm(facebook), policy.target(byActivity, list, fbOnly, false))
+        val byHint = ScreenSnapshot(facebook, feedHints = setOf(ShortFormFeed.FACEBOOK_REELS))
+        assertEquals(BlockTarget.ShortForm(facebook), policy.target(byHint, list, fbOnly, false))
+        // Unselected Reels tab on normal News Feed does NOT trigger a block; selected tab or player chrome DOES.
+        assertEquals(null, ContentPolicy.feedHintForNode(facebook, text = "Reels", contentDescription = "Reels, tab 2 of 6", selected = false))
+        assertEquals(ShortFormFeed.FACEBOOK_REELS, ContentPolicy.feedHintForNode(facebook, text = null, contentDescription = "Reels, tab 2 of 6", selected = true))
+        assertEquals(ShortFormFeed.FACEBOOK_REELS, ContentPolicy.feedHintForNode(facebook, text = null, contentDescription = "Create a reel", selected = false))
+        assertEquals(ShortFormFeed.FACEBOOK_REELS, ContentPolicy.feedHintForNode(facebook, text = "Original audio", contentDescription = null, selected = false))
     }
 }
