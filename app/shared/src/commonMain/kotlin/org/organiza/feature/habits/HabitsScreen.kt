@@ -86,7 +86,12 @@ fun HabitsScreen(ui: UiSnapshot, actions: Actions, open: (Route) -> Unit, editHa
             PanelHeader("Speak a command")
             Txt("Say \"log 30 minutes of reading\" or \"schedule focus tomorrow at 9\". Nothing changes until you confirm.", Type.small, colors.muted)
             Spacer(Modifier.height(8.dp))
-            TalkButton(actions)
+            TalkButton(actions, enabled = ui.commandVoice != VoicePhase.TRANSCRIBING)
+            DictationStatus(
+                listening = ui.commandVoice == VoicePhase.LISTENING,
+                transcribing = ui.commandVoice == VoicePhase.TRANSCRIBING,
+                level = actions::dictationLevel,
+            )
             if (ui.pendingCommand != null) {
                 Spacer(Modifier.height(8.dp))
                 Txt(ui.pendingCommand, Type.bodyStrong)
@@ -109,9 +114,40 @@ fun HabitsScreen(ui: UiSnapshot, actions: Actions, open: (Route) -> Unit, editHa
         }
         Panel {
             PanelHeader("Weekly review")
-            Txt("A short, honest summary of your week from your AI coach.", Type.small, colors.muted)
-            Spacer(Modifier.height(8.dp))
-            Action("Ask for a review", ButtonKind.SECONDARY) { actions.weeklyReview() }
+            val review = ui.weeklyReview
+            when {
+                review.busy -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Spinner()
+                        Txt("Writing your weekly review…", Type.bodyStrong)
+                    }
+                }
+                review.review != null -> {
+                    Txt(review.review.summary, Type.body)
+                    if (review.review.suggestions.isNotEmpty()) {
+                        Rule()
+                        review.review.suggestions.forEachIndexed { index, tip ->
+                            Txt("${index + 1}. $tip", Type.body, modifier = Modifier.padding(top = if (index == 0) 0.dp else 6.dp))
+                        }
+                    }
+                }
+                review.error != null -> {
+                    Txt(review.error, Type.body, colors.negative)
+                }
+                else -> {
+                    Txt("A short, honest summary of your week from your AI coach, tailored to your Organiza data.", Type.small, colors.muted)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Action(
+                label = when {
+                    review.busy -> "Writing review…"
+                    review.review != null -> "Refresh review"
+                    else -> "Ask for a review"
+                },
+                kind = ButtonKind.SECONDARY,
+                enabled = !review.busy,
+            ) { actions.weeklyReview() }
         }
     }
 }
@@ -186,7 +222,7 @@ private fun LegendMark(draw: androidx.compose.ui.graphics.drawscope.DrawScope.()
 }
 
 @Composable
-private fun TalkButton(actions: Actions) {
+private fun TalkButton(actions: Actions, enabled: Boolean = true) {
     val colors = Theme.colors
     var held by remember { mutableStateOf(false) }
     Box(
@@ -195,18 +231,32 @@ private fun TalkButton(actions: Actions) {
             .heightIn(min = 52.dp)
             .background(if (held) colors.primary else colors.secondary, RoundedCornerShape(Space.radiusControl))
             .semantics { contentDescription = "Hold to speak a command" }
-            .pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    held = true
-                    actions.startTalking()
-                    tryAwaitRelease()
-                    held = false
-                    actions.stopTalking()
-                })
-            },
+            .then(
+                if (enabled) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures(onPress = {
+                            held = true
+                            actions.startTalking()
+                            tryAwaitRelease()
+                            held = false
+                            actions.stopTalking()
+                        })
+                    }
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Txt(if (held) "Listening. Release to send" else "Hold to speak a command", Type.bodyStrong, if (held) colors.onPrimary else colors.text)
+        Txt(
+            when {
+                held -> "Listening. Release to send"
+                !enabled -> "Dictating…"
+                else -> "Hold to speak a command"
+            },
+            Type.bodyStrong,
+            if (held) colors.onPrimary else if (enabled) colors.text else colors.muted,
+        )
     }
 }
 

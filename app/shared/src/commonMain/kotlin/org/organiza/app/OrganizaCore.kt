@@ -81,6 +81,8 @@ import org.organiza.ui.HabitProgressView
 import org.organiza.ui.MonitorView
 import org.organiza.ui.UiSnapshot
 import org.organiza.ui.Upcoming
+import org.organiza.ui.VoicePhase
+import org.organiza.ui.WeeklyReviewView
 import org.organiza.presentation.AgendaModel
 import org.organiza.presentation.FocusWeek
 import org.organiza.presentation.HomeHabitInput
@@ -170,6 +172,28 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
     // Guilt-free summaries of monitor sessions, by session ID, kept in memory only.
     private val monitorSummaries = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var monitorBusy = false
+
+    @Volatile private var weeklyReviewResult: org.organiza.ai.WeeklyReview? = null
+    @Volatile private var weeklyReviewBusy = false
+    @Volatile private var weeklyReviewError: String? = null
+
+    @Volatile var chatVoicePhase: VoicePhase = VoicePhase.IDLE
+        private set
+
+    @Volatile var commandVoicePhase: VoicePhase = VoicePhase.IDLE
+        private set
+
+    fun setChatVoicePhase(phase: VoicePhase) {
+        if (chatVoicePhase == phase) return
+        chatVoicePhase = phase
+        requestUiRefresh()
+    }
+
+    fun setCommandVoicePhase(phase: VoicePhase) {
+        if (commandVoicePhase == phase) return
+        commandVoicePhase = phase
+        requestUiRefresh()
+    }
 
     /** Lets debug checks reach tomorrow. Only the debug receiver changes it. */
     @Volatile var clockOffsetForTesting: Duration = Duration.ZERO
@@ -354,14 +378,55 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
     /** What lockdown leaves open besides the launcher, dialer and Organiza, which are always exempt (ADR-0007). */
     private fun lockdownApps(): Set<PackageName> = platform.lockdownApps()
 
-    /** Today's screen time by category, focus time and habits, for the AI. Never app names. Storage thread. */
+    /** Today's screen time by category, focus time, habits, and privacy-safe Organiza setup counts. Storage thread. */
     fun usageFacts(stores: Storage): UsageFacts {
         val zone = ZoneId.systemDefault()
         val now = clock.now()
         val today = now.atZone(zone).toLocalDate()
-        val byCategory = minutesByCategory(today.atStartOfDay(zone).toInstant(), now)
+        val startOfDay = today.atStartOfDay(zone).toInstant()
+        val byCategory = minutesByCategory(startOfDay, now)
         val habits = stores.aiFacts.habits(today.minusDays(7), today.plusDays(1), Sanitizer())
-        return UsageFacts(byCategory.values.sum(), byCategory, stores.aiFacts.weekly(now.minus(WEEK), now, habits).focusMinutes, habits)
+        val focusRule = hub.focusRule(stores)
+        val shortFormProtections = buildList {
+            if (org.organiza.enforcement.ShortFormFeed.INSTAGRAM_REELS in hub.feeds) add("Reels blocked")
+            if (org.organiza.enforcement.ShortFormFeed.YOUTUBE_SHORTS in hub.feeds) add("Shorts blocked")
+            if (org.organiza.enforcement.ShortFormFeed.FACEBOOK_REELS in hub.feeds) add("Short-video feed 3 blocked")
+            hub.feedLimits.forEach { (feed, mins) ->
+                val name = when (feed) {
+                    org.organiza.enforcement.ShortFormFeed.INSTAGRAM_REELS -> "Reels"
+                    org.organiza.enforcement.ShortFormFeed.YOUTUBE_SHORTS -> "Shorts"
+                    org.organiza.enforcement.ShortFormFeed.FACEBOOK_REELS -> "Short-video feed"
+                    org.organiza.enforcement.ShortFormFeed.TIKTOK -> "Short-video feed"
+                }
+                add("$name ${mins}m daily limit")
+            }
+        }
+        val tasks = stores.rpg.tasks()
+        val checks = stores.rpg.dailyChecks()
+        val dailies = tasks.filter { it.kind == org.organiza.storage.RpgKind.DAILY }
+        val dailiesDone = dailies.count { today in checks[it.id].orEmpty() }
+        val openTodos = tasks.count { it.kind == org.organiza.storage.RpgKind.TODO }
+        val peakHour = uiState.value.usage.report.hourly.let { org.organiza.presentation.UsageReport.peakHour(it)?.hour }
+        val rpgView = uiState.value.rpg
+        return UsageFacts(
+            screenMinutes = byCategory.values.sum(),
+            minutesByCategory = byCategory,
+            focusMinutes = stores.aiFacts.weekly(now.minus(WEEK), now, habits).focusMinutes,
+            habits = habits,
+            activeAppLimits = hub.limits.size,
+            focusListCount = focusRule.packages.size + focusRule.domains.size,
+            shortFormProtections = shortFormProtections,
+            lockoutEnabled = lockout,
+            habitPausesEnabled = nudges.on(stores),
+            overridesToday = overridesToday,
+            peakUsageHour = peakHour,
+            dailiesDone = dailiesDone,
+            dailiesTotal = dailies.size,
+            openTodos = openTodos,
+            heroLevel = rpgView.level,
+            heroHp = rpgView.hp,
+            heroMaxHp = rpgView.maxHp,
+        )
     }
 
     private fun minutesByCategory(from: Instant, to: Instant): Map<String, Long> {
@@ -420,14 +485,21 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
     }
 
     /** A dictated chat message: transcribed with the user's consent, then sent like a typed one. */
-    fun chatDictated(samples: ShortArray, sampleRate: Int) = onAiThread {
-        val pipeline = VoicePipeline(apiKeys, aiClient(), Sanitizer())
-        when (val result = pipeline.transcript(samples, sampleRate)) {
-            is VoiceResult.Transcript -> if (result.text.isBlank()) statusMessage = "Voice: nothing heard" else chat.send(result.text)
-            VoiceResult.Silent -> statusMessage = "Voice: nothing heard, nothing was sent"
-            VoiceResult.TooLong -> statusMessage = "Voice: too long, nothing was sent"
-            is VoiceResult.Failed -> statusMessage = "Voice failed: ${result.failure}"
-            else -> Unit
+    fun chatDictated(samples: ShortArray, sampleRate: Int) {
+        setChatVoicePhase(VoicePhase.TRANSCRIBING)
+        onAiThread {
+            try {
+                val pipeline = VoicePipeline(apiKeys, aiClient(), Sanitizer())
+                when (val result = pipeline.transcript(samples, sampleRate)) {
+                    is VoiceResult.Transcript -> if (result.text.isBlank()) statusMessage = "Voice: nothing heard" else chat.send(result.text)
+                    VoiceResult.Silent -> statusMessage = "Voice: nothing heard, nothing was sent"
+                    VoiceResult.TooLong -> statusMessage = "Voice: too long, nothing was sent"
+                    is VoiceResult.Failed -> statusMessage = "Voice failed: ${result.failure}"
+                    else -> Unit
+                }
+            } finally {
+                setChatVoicePhase(VoicePhase.IDLE)
+            }
         }
     }
 
@@ -463,12 +535,19 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
 
     private val prefs by lazy { platform.prefs(PREFERENCES) }
 
-    fun handleSpeech(samples: ShortArray, sampleRate: Int) = onStorageThread {
-        val known = storage?.habits?.active().orEmpty().map { it.name }
-        onAiThread {
-            val pipeline = VoicePipeline(apiKeys, aiClient(), Sanitizer())
-            val zone = ZoneId.systemDefault()
-            show(pipeline.fromAudio(samples, sampleRate, clock.now().atZone(zone), known))
+    fun handleSpeech(samples: ShortArray, sampleRate: Int) {
+        setCommandVoicePhase(VoicePhase.TRANSCRIBING)
+        onStorageThread {
+            val known = storage?.habits?.active().orEmpty().map { it.name }
+            onAiThread {
+                try {
+                    val pipeline = VoicePipeline(apiKeys, aiClient(), Sanitizer())
+                    val zone = ZoneId.systemDefault()
+                    show(pipeline.fromAudio(samples, sampleRate, clock.now().atZone(zone), known))
+                } finally {
+                    setCommandVoicePhase(VoicePhase.IDLE)
+                }
+            }
         }
     }
 
@@ -724,6 +803,8 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
                 habitProgress = habitProgress,
                 habitPlans = plans.associate { it.id to it.plan },
                 chat = chat.view(),
+                weeklyReview = WeeklyReviewView(weeklyReviewResult, weeklyReviewBusy, weeklyReviewError),
+                commandVoice = commandVoicePhase,
                 monitor = monitor,
                 monitoring = sessions.any { it.state == SessionState.ACTIVE && it.tier == FocusTier.MONITOR },
                 lockdown = session.current.blockList.allowOnly,
@@ -881,15 +962,31 @@ class OrganizaCore(val platform: Platform) : EnforcementCapabilities, Interventi
     }
 
     fun requestWeeklyReview() = onStorageThread {
+        if (weeklyReviewBusy) return@onStorageThread
         val facts = storage?.aiFacts ?: return@onStorageThread notSaved()
         val now = clock.now()
         val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
         val habits = facts.habits(today.minusDays(7), today.plusDays(1), Sanitizer())
         val week = facts.weekly(now.minus(WEEK), now, habits)
+        weeklyReviewBusy = true
+        weeklyReviewError = null
+        refreshUi()
         onAiThread {
-            statusMessage = when (val result = coach().weeklyReview(week)) {
-                is AiResult.Ok -> "Weekly review: ${result.value.summary}\n" + result.value.suggestions.joinToString("\n")
-                is AiResult.Failed -> "Weekly review failed: ${result.failure}"
+            try {
+                when (val result = coach().weeklyReview(week)) {
+                    is AiResult.Ok -> {
+                        weeklyReviewResult = result.value
+                        weeklyReviewError = null
+                    }
+                    is AiResult.Failed -> {
+                        weeklyReviewError = "Weekly review failed: ${result.failure}"
+                    }
+                }
+            } catch (failure: RuntimeException) {
+                weeklyReviewError = "Weekly review failed: ${failure.javaClass.simpleName}"
+            } finally {
+                weeklyReviewBusy = false
+                requestUiRefresh()
             }
         }
     }

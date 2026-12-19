@@ -225,7 +225,11 @@ public class GroqClient(
             } else {
                 put("max_tokens", prompt.maxTokens)
             }
-            put("response_format", buildJsonObject { put("type", "json_object") })
+            // Some routed free models on OpenRouter reject response_format=json_object with HTTP 400;
+            // system prompt + extractJsonObject handles JSON output reliably across every routed model.
+            if (vendor != AiVendor.OPENROUTER) {
+                put("response_format", buildJsonObject { put("type", "json_object") })
+            }
             put(
                 "messages",
                 buildJsonArray {
@@ -263,15 +267,24 @@ public class GroqClient(
                 }
             }
         }.getOrNull()
-        return raw?.let(::stripCodeFence)?.let { AiResult.Ok(it) } ?: AiResult.Failed(AiFailure.MALFORMED)
+        return raw?.let(::extractJsonObject)?.let { AiResult.Ok(it) } ?: AiResult.Failed(AiFailure.MALFORMED)
     }
 
-    /** Some vendors (Anthropic, Gemini) occasionally wrap JSON replies in ```json ... ``` fences. */
-    private fun stripCodeFence(text: String): String {
+    /**
+     * Strips markdown code fences and any stray leading/trailing prose so a JSON object
+     * returned by any vendor (Groq, Gemini, OpenRouter, Claude, etc.) parses reliably.
+     */
+    private fun extractJsonObject(text: String): String {
         val trimmed = text.trim()
-        if (!trimmed.startsWith("```")) return text
-        val withoutOpen = trimmed.substringAfter('\n', trimmed)
-        return if (withoutOpen.endsWith("```")) withoutOpen.removeSuffix("```").trim() else text
+        val unfenced = if (trimmed.startsWith("```")) {
+            val withoutOpen = trimmed.substringAfter('\n', trimmed)
+            if (withoutOpen.endsWith("```")) withoutOpen.removeSuffix("```").trim() else withoutOpen.trim()
+        } else {
+            trimmed
+        }
+        val start = unfenced.indexOf('{')
+        val end = unfenced.lastIndexOf('}')
+        return if (start >= 0 && end > start) unfenced.substring(start, end + 1) else unfenced
     }
 
     private fun failureFor(reply: HttpReply): AiFailure = when (reply.status) {

@@ -59,10 +59,38 @@ fun CopilotScreen(ui: UiSnapshot, actions: Actions, back: () -> Unit) {
         colors.muted,
     )
     val conversation: @Composable () -> Unit = {
+        if (!ui.hasApiKey) {
+            Panel {
+                Txt(
+                    "Add an AI key in Profile > AI configuration to chat with the copilot. Direct commands like \"log 30 minutes of reading\" already work offline.",
+                    Type.small,
+                    colors.muted,
+                )
+            }
+        }
         if (chat.turns.isEmpty() && !LocalTwoColumns.current) {
             StartersPanel(actions)
         }
         chat.turns.forEach { turn -> Bubble(turn.text, turn.fromUser) }
+        if (chat.voice == VoicePhase.LISTENING) {
+            Panel {
+                DictationStatus(listening = true, transcribing = false, level = actions::dictationLevel)
+            }
+        } else if (chat.voice == VoicePhase.TRANSCRIBING) {
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Spinner()
+                    Column(Modifier.weight(1f)) {
+                        Txt("Dictating your voice…", Type.bodyStrong)
+                        Txt(
+                            "Please wait while Organiza turns your recording into text before sending.",
+                            Type.small,
+                            colors.muted,
+                        )
+                    }
+                }
+            }
+        }
         if (chat.busy) Bubble("Thinking…", fromUser = false)
         if (ui.pendingCommand != null) {
             Panel {
@@ -74,10 +102,19 @@ fun CopilotScreen(ui: UiSnapshot, actions: Actions, back: () -> Unit) {
             }
         }
         MessagePanel(ui.message)
+        val inputLocked = chat.busy || chat.voice == VoicePhase.TRANSCRIBING
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f)) { Field(draft, { draft = it.take(500) }, "Message the copilot", imeAction = ImeAction.Send, onSubmit = send) }
-            MicButton(actions)
-            RoundButton(Glyph.SEND, "Send", enabled = draft.isNotBlank() && !chat.busy, onClick = send)
+            Box(Modifier.weight(1f)) {
+                Field(
+                    draft,
+                    { draft = it.take(500) },
+                    "Message the copilot",
+                    imeAction = ImeAction.Send,
+                    onSubmit = if (inputLocked) null else send,
+                )
+            }
+            MicButton(actions, enabled = !inputLocked)
+            RoundButton(Glyph.SEND, "Send", enabled = draft.isNotBlank() && !inputLocked, onClick = send)
         }
         if (chat.turns.isNotEmpty()) Action("Clear chat", ButtonKind.TEXT) { actions.clearChat() }
     }
@@ -134,9 +171,9 @@ private fun RoundButton(glyph: Glyph, description: String, enabled: Boolean, onC
     ) { Icon(glyph, if (enabled) colors.onPrimary else colors.muted) }
 }
 
-/** Hold to dictate. The words land in the chat as a message once released. */
+/** Hold to dictate. The words land in the chat as a message once released and transcribed. */
 @Composable
-private fun MicButton(actions: Actions) {
+private fun MicButton(actions: Actions, enabled: Boolean = true) {
     val colors = Theme.colors
     var held by remember { mutableStateOf(false) }
     Box(
@@ -145,17 +182,23 @@ private fun MicButton(actions: Actions) {
             .background(if (held) colors.data else colors.surface, CircleShape)
             .border(Space.stroke, colors.border, CircleShape)
             .semantics { contentDescription = if (held) "Listening. Release to send" else "Hold to speak" }
-            .pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    held = true
-                    actions.startChatVoice()
-                    tryAwaitRelease()
-                    held = false
-                    actions.stopChatVoice()
-                })
-            },
+            .then(
+                if (enabled) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures(onPress = {
+                            held = true
+                            actions.startChatVoice()
+                            tryAwaitRelease()
+                            held = false
+                            actions.stopChatVoice()
+                        })
+                    }
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
-    ) { Icon(Glyph.MIC, if (held) colors.onPrimary else colors.text) }
+    ) { Icon(Glyph.MIC, if (held) colors.onPrimary else if (enabled) colors.text else colors.muted) }
 }
 
 /** The copilot's memory of the person, written by them (ADR-0033): sent with each question, names and links removed. */

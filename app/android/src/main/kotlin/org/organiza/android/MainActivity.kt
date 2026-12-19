@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
 
         override fun askVoiceConsent() {
             AlertDialog.Builder(this@MainActivity)
-                .setTitle("Send recordings to Groq?")
+                .setTitle("Allow voice transcription?")
                 .setMessage(VOICE_NOTICE)
                 .setPositiveButton("Allow") { _, _ -> setVoiceConsent(true) }
                 .setNegativeButton("Not now", null)

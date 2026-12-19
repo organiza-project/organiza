@@ -23,7 +23,7 @@ class ChatController(private val app: OrganizaCore) {
 
     @Volatile private var loaded = false
 
-    fun view() = ChatView(turns, busy)
+    fun view() = ChatView(turns, busy, app.chatVoicePhase)
 
     /** Storage thread: reads the kept turns once. */
     fun load(stores: OrganizaCore.Storage) {
@@ -62,9 +62,11 @@ class ChatController(private val app: OrganizaCore) {
                 return@onStores answer("I can do that. Check it below and tap Confirm.")
             }
             val facts = app.usageFacts(stores)
+            // Read on the storage thread before dispatching to the AI thread (single-thread SQLite).
+            val aboutMe = stores.settings.text(Setting.ABOUT_ME).orEmpty()
             app.onAi {
                 val result = try {
-                    app.coach(chat = true).chat(text, history, facts, stores.settings.text(Setting.ABOUT_ME).orEmpty())
+                    app.coach(chat = true).chat(text, history, facts, aboutMe)
                 } catch (failure: RuntimeException) {
                     answer("The copilot could not answer: ${failure.javaClass.simpleName}")
                     return@onAi
@@ -78,7 +80,7 @@ class ChatController(private val app: OrganizaCore) {
                     }
                     is AiResult.Failed -> answer(
                         if (result.failure == AiFailure.NO_KEY) {
-                            "Add your Groq key in Profile to ask questions. Commands like \"log 30 minutes of reading\" work without one."
+                            "Add your AI key in Profile under AI configuration to ask questions. Commands like \"log 30 minutes of reading\" work without one."
                         } else {
                             "The copilot could not answer: ${result.failure}"
                         },

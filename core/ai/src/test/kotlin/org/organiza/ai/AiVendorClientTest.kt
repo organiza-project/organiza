@@ -64,4 +64,47 @@ class AiVendorClientTest {
         assertEquals(AiResult.Failed(AiFailure.VOICE_UNSUPPORTED), gemini.transcribe(key, ByteArray(16)))
         assertEquals(0, geminiTransport.requests.size)
     }
+
+    @Test
+    fun `openrouter omits response_format and extracts json wrapped in prose`() {
+        val transport = FakeHttpTransport()
+        transport.respond(
+            200,
+            """{"choices":[{"message":{"role":"assistant","content":"Sure, here is your review:\n```json\n{\"summary\":\"Solid week\",\"suggestions\":[\"Set a daily limit in Metrics\"]}\n```"}}]}""",
+        )
+        val client = GroqClient(transport, GroqEndpoint.forVendor(AiVendor.OPENROUTER), AiVendor.OPENROUTER.defaultModel, AiVendor.OPENROUTER)
+        val result = client.complete(key, prompt)
+        assertEquals(AiResult.Ok("""{"summary":"Solid week","suggestions":["Set a daily limit in Metrics"]}"""), result)
+        assertTrue("response_format" !in transport.requests.single().body)
+    }
+
+    @Test
+    fun `copilot chat prompt includes organiza capabilities and sanitized usage context`() {
+        val facts = UsageFacts(
+            screenMinutes = 140,
+            minutesByCategory = mapOf("Social" to 85),
+            focusMinutes = 60,
+            habits = emptyList(),
+            activeAppLimits = 2,
+            focusListCount = 4,
+            shortFormProtections = listOf("Reels 20m daily limit"),
+            lockoutEnabled = true,
+            habitPausesEnabled = true,
+            overridesToday = 1,
+            peakUsageHour = 21,
+            dailiesDone = 2,
+            dailiesTotal = 3,
+            openTodos = 4,
+            heroLevel = 5,
+            heroHp = 42,
+            heroMaxHp = 50,
+        )
+        val chatPrompt = Prompts.copilotChat(sanitizer.clean("How do I cut social screen time?"), emptyList(), facts, sanitizer)
+        assertTrue("Distraction blocker" in chatPrompt.system)
+        assertTrue("NEVER tell the user to use OS built-in screen timers" in chatPrompt.system)
+        assertTrue("\"activeAppLimits\":2" in chatPrompt.user)
+        assertTrue("\"peakUsageHour\":21" in chatPrompt.user)
+        assertTrue("\"heroLevel\":5" in chatPrompt.user)
+        assertTrue("Reels 20m daily limit" in chatPrompt.user)
+    }
 }

@@ -39,7 +39,7 @@ fun CopilotPanel(ui: UiSnapshot, actions: Actions) {
         PanelHeader("Copilot") { copilot.ranOn?.let { Txt(it, Type.small, colors.muted) } }
         if (!ui.hasApiKey) {
             Txt(
-                "Add your Groq key in Profile for weekly focus blocks and habit tips. Your hardest hours are worked out on this device without one.",
+                "Add your AI key in Profile under AI configuration for weekly focus blocks and habit tips. Your hardest hours are worked out on this device without one.",
                 Type.small,
                 colors.muted,
             )

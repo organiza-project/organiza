@@ -96,7 +96,7 @@ private fun Composer(notes: NotesView, actions: Actions) {
             }
         }
         DictationStatus(listening, notes.transcribing, actions::dictationLevel)
-        Txt("Dictation sends your voice to Groq on your key. Typed notes never leave this device.", Type.small, colors.muted, Modifier.padding(top = 8.dp))
+        Txt("Dictation uses your voice-enabled AI provider (Groq or OpenAI) on your key. Typed notes never leave this device.", Type.small, colors.muted, Modifier.padding(top = 8.dp))
     }
 }
 

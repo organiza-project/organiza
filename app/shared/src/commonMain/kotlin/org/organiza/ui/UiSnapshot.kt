@@ -5,6 +5,7 @@ import org.organiza.ai.AiVendor
 import org.organiza.ai.ChatTurn
 import org.organiza.ai.CopilotAdvice
 import org.organiza.ai.SuggestedBlock
+import org.organiza.ai.WeeklyReview
 import org.organiza.enforcement.ShortFormFeed
 import org.organiza.presentation.Rank
 import org.organiza.presentation.AgendaModel
@@ -152,9 +153,24 @@ data class ImportView(
 @Immutable
 data class HabitProgressView(val goalMinutes: Int?, val minutes: Int, val linkedLabel: String?)
 
-/** The copilot chat, kept in memory only and gone when the app closes. */
+/** Voice dictation lifecycle shown to the user so they wait for transcription to finish. */
+enum class VoicePhase { IDLE, LISTENING, TRANSCRIBING }
+
+/** The copilot chat, persisted locally in encrypted settings. */
 @Immutable
-data class ChatView(val turns: List<ChatTurn> = emptyList(), val busy: Boolean = false)
+data class ChatView(
+    val turns: List<ChatTurn> = emptyList(),
+    val busy: Boolean = false,
+    val voice: VoicePhase = VoicePhase.IDLE,
+)
+
+/** Inline Weekly Review card state on the Habits screen. */
+@Immutable
+data class WeeklyReviewView(
+    val review: WeeklyReview? = null,
+    val busy: Boolean = false,
+    val error: String? = null,
+)
 
 /** The last monitor-only session: where the time went, and the AI's guilt-free take when asked. */
 @Immutable
@@ -186,6 +202,8 @@ data class UiSnapshot(
     val habitProgress: Map<String, HabitProgressView> = emptyMap(),
     val habitPlans: Map<String, HabitPlan> = emptyMap(),
     val chat: ChatView = ChatView(),
+    val weeklyReview: WeeklyReviewView = WeeklyReviewView(),
+    val commandVoice: VoicePhase = VoicePhase.IDLE,
     val monitor: MonitorView? = null,
     val monitoring: Boolean = false,
     val lockdown: Boolean = false,

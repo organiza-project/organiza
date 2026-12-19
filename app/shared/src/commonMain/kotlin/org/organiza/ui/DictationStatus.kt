@@ -85,7 +85,7 @@ fun DictationStatus(listening: Boolean, transcribing: Boolean, level: () -> Floa
                 Spinner()
                 Txt("Turning your words into text…", Type.bodyStrong, modifier = Modifier.padding(start = 10.dp))
             }
-            Txt("Sent to Groq on your own key. Usually a few seconds.", Type.small, colors.muted, Modifier.padding(top = 4.dp))
+            Txt("Please wait while your AI provider finishes transcribing. Usually a few seconds.", Type.small, colors.muted, Modifier.padding(top = 4.dp))
         }
     }
 }

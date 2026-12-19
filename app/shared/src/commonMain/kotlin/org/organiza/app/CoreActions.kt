@@ -39,8 +39,8 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
     /** Starts recording, or returns null after saying why it could not (or asking for access). */
     protected abstract fun record(): Recorder?
 
-    /** Asks whether recordings may go to Groq. Voice stays off until the person agrees. */
-    protected open fun askVoiceConsent() = core.showMessage("Turn on voice in Profile first. Recordings go to Groq with your own key")
+    /** Asks whether recordings may go to the voice-enabled AI provider. Voice stays off until the person agrees. */
+    protected open fun askVoiceConsent() = core.showMessage("Turn on voice in Profile first. Recordings go to your voice-enabled AI provider (Groq or OpenAI)")
 
     private var talk: Recorder? = null
     private var dictation: Recorder? = null
@@ -57,10 +57,13 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
 
     /** Recording never continues once the screen is left (ADR-0010). */
     fun stopAllRecording() {
-        listOfNotNull(talk, dictation, chatVoice).forEach { it.stop() }
+        listOfNotNull(talk, dictation, chatVoice, noteVoice).forEach { it.stop() }
         talk = null
         dictation = null
         chatVoice = null
+        noteVoice = null
+        core.setChatVoicePhase(org.organiza.ui.VoicePhase.IDLE)
+        core.setCommandVoicePhase(org.organiza.ui.VoicePhase.IDLE)
     }
 
     override fun startSession(apps: String, sites: String, minutes: String, strict: Boolean, shortForm: Boolean) {
@@ -118,10 +121,14 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
 
     override fun startChatVoice() {
         chatVoice = startRecording()
+        if (chatVoice != null) core.setChatVoicePhase(org.organiza.ui.VoicePhase.LISTENING)
     }
 
     override fun stopChatVoice() {
-        val active = chatVoice ?: return
+        val active = chatVoice ?: run {
+            core.setChatVoicePhase(org.organiza.ui.VoicePhase.IDLE)
+            return
+        }
         chatVoice = null
         core.chatDictated(active.stop(), active.sampleRate)
     }
@@ -255,16 +262,20 @@ abstract class CoreActions(protected val core: OrganizaCore) : Actions {
         core.schedule.dictated(active.stop(), active.sampleRate)
     }
 
-    override fun dictationLevel(): Float = (dictation ?: noteVoice)?.level ?: 0f
+    override fun dictationLevel(): Float = (dictation ?: noteVoice ?: chatVoice ?: talk)?.level ?: 0f
 
     override fun markToday(habitId: String, name: String, done: Boolean) = core.markHabit(name, done)
 
     override fun startTalking() {
         talk = startRecording()
+        if (talk != null) core.setCommandVoicePhase(org.organiza.ui.VoicePhase.LISTENING)
     }
 
     override fun stopTalking() {
-        val active = talk ?: return
+        val active = talk ?: run {
+            core.setCommandVoicePhase(org.organiza.ui.VoicePhase.IDLE)
+            return
+        }
         talk = null
         core.handleSpeech(active.stop(), active.sampleRate)
     }
