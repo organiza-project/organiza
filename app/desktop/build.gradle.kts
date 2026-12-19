@@ -37,12 +37,12 @@ compose.desktop {
             providers.gradleProperty(name).orNull?.let { jvmArgs += "-D$name=$it" }
         }
         nativeDistributions {
-            targetFormats(TargetFormat.Deb, TargetFormat.Msi)
-            // The encrypted SQLite driver needs java.sql; TLS to Groq and Supabase needs the EC ciphers.
+            targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi)
+            // The encrypted SQLite driver needs java.sql; TLS to AI providers and Supabase needs the EC ciphers.
             modules("java.sql", "jdk.unsupported", "jdk.crypto.ec")
-            // The name people see in the app grid; the Debian package itself stays lowercase.
+            // The name people see in the app grid; the Linux package itself stays lowercase.
             packageName = "Organiza"
-            packageVersion = "1.2.0"
+            packageVersion = "1.2.1"
             description = "Focus sessions, habits and app blocking that stay on your computer"
             vendor = "Organiza Project"
             licenseFile.set(rootProject.file("LICENSE"))
@@ -60,6 +60,7 @@ compose.desktop {
                 iconFile.set(file("packaging/organiza.png"))
                 packageName = "organiza"
                 debMaintainer = "radwandoufan@gmail.com"
+                rpmLicenseType = "MIT"
                 appCategory = "Utility"
                 menuGroup = "Utility"
                 shortcut = true

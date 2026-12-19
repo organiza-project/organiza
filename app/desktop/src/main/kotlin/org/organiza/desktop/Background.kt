@@ -19,7 +19,9 @@ import kotlin.io.path.exists
 import kotlin.io.path.writeText
 
 /** How this process was started, minus the flags that only ask for a window or the copilot. */
-fun launcher(): List<String> {
+fun launcher(env: Map<String, String> = System.getenv()): List<String> {
+    // AppImage mounts under an ephemeral /tmp/.mount_* path; ORGANIZA_LAUNCHER keeps the real .AppImage path.
+    env["ORGANIZA_LAUNCHER"]?.trim()?.takeIf(String::isNotEmpty)?.let { return listOf(it) }
     val info = ProcessHandle.current().info()
     val args = info.arguments().map { it.toList() }.orElse(emptyList()).filterNot { it in FLAGS }
     return listOf(info.command().orElse("organiza")) + args

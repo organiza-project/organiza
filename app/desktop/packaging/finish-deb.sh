@@ -8,9 +8,11 @@ trap 'rm -rf "$work"' EXIT
 dpkg-deb -R "$deb" "$work"
 grep -q '^Homepage:' "$work/DEBIAN/control" ||
     sed -i '/^Description:/i Homepage: https://github.com/organiza-project/organiza' "$work/DEBIAN/control"
-# The native top bar menu (IndicatorTray); without them the plain AWT tray is used.
+# The native top bar menu (IndicatorTray) and login keyring; without them safe fallbacks are used.
 grep -q '^Recommends:' "$work/DEBIAN/control" ||
-    sed -i '/^Description:/i Recommends: python3-gi, gir1.2-ayatanaappindicator3-0.1' "$work/DEBIAN/control"
+    sed -i '/^Description:/i Recommends: python3-gi, gir1.2-secret-1, gir1.2-ayatanaappindicator3-0.1' "$work/DEBIAN/control"
+grep -q '^Suggests:' "$work/DEBIAN/control" ||
+    sed -i '/^Description:/i Suggests: kdotool, x11-utils' "$work/DEBIAN/control"
 # GNOME then puts the window under the launcher's name and icon.
 desktop="$work/opt/organiza/lib/organiza-Organiza.desktop"
 grep -q '^StartupWMClass=' "$desktop" || echo 'StartupWMClass=organiza-Organiza' >> "$desktop"

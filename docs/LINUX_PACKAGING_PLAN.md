@@ -1,6 +1,6 @@
 # Linux Packaging Plan: Global AppImage, `.deb`, and `.rpm`
 
-> **Status:** Planning document (not yet implemented in CI/Gradle). Prepared alongside Organiza's multi-DE Wayland tracking upgrades.
+> **Status:** Implemented in Organiza `1.2.1` — `.deb`, `.rpm`, and portable `.AppImage` are now built and shipped with releases (`:app:desktop:packageDeb`, `:app:desktop:packageRpm`, and `scripts/package-appimage.sh`).
 
 ## 1. Goals & Target Matrix
 

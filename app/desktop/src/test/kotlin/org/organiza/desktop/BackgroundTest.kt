@@ -78,4 +78,12 @@ class BackgroundTest {
         assertTrue("Restart=on-failure" in unit)
         assertTrue("WantedBy=graphical-session.target" in unit)
     }
+
+    @Test
+    fun `launcher prefers ORGANIZA_LAUNCHER so AppImage autostart survives mountpoint changes`() {
+        assertEquals(
+            listOf("/home/alex/Apps/Organiza-1.2.1-x86_64.AppImage"),
+            launcher(mapOf("ORGANIZA_LAUNCHER" to "/home/alex/Apps/Organiza-1.2.1-x86_64.AppImage")),
+        )
+    }
 }
