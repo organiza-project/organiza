@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/organiza-project/organiza/actions/workflows/ci.yml"><img src="https://github.com/organiza-project/organiza/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0a0a0a" alt="MIT licence"></a>
-  <a href="https://github.com/organiza-project/organiza/releases"><img src="https://img.shields.io/badge/version-1.2.0-1d5fbf" alt="Version 1.2.0"></a>
+  <a href="https://github.com/organiza-project/organiza/releases"><img src="https://img.shields.io/badge/version-1.2.1-1d5fbf" alt="Version 1.2.1"></a>
   <img src="https://img.shields.io/badge/platforms-Android%20%C2%B7%20Linux%20%C2%B7%20Windows-5f6368" alt="Android, Linux and Windows">
 </p>
 
@@ -151,23 +151,29 @@ restricted settings**. Onboarding walks you through the rest. Install errors and
 are in [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md), with what to do when Play Protect blocks the
 install.
 
-### Linux (`.deb`)
+### Linux (`.deb`, `.rpm`, or portable `.AppImage`)
 
-Ubuntu, Debian and their derivatives, on GNOME (45–50, Wayland or X11), KDE Plasma Wayland,
-Hyprland, Sway, Niri or X11.
+GNOME (45–50, Wayland or X11), KDE Plasma Wayland, Hyprland, Sway, Niri, or X11.
 
 ```bash
-sudo apt install ./organiza_1.2.0-1_amd64.deb
+# Ubuntu, Debian, Linux Mint, Pop!_OS
+sudo apt install ./organiza_1.2.1-1_amd64.deb
+
+# Fedora, RHEL, openSUSE
+sudo dnf install ./organiza-1.2.1-1.x86_64.rpm
+
+# Any Linux distribution (portable AppImage)
+chmod +x Organiza-1.2.1-x86_64.AppImage && ./Organiza-1.2.1-x86_64.AppImage
 ```
 
 Open Organiza from the app grid and allow usage tracking. On GNOME this installs a small shell
 extension, which starts after you log out and back in once. The tray icon on GNOME needs the
 AppIndicator extension, which Ubuntu includes. See [`docs/LINUX_PACKAGING_PLAN.md`](docs/LINUX_PACKAGING_PLAN.md)
-for the upcoming cross-distro AppImage, `.deb` and `.rpm` roadmap.
+for packaging details.
 
 ### Windows (`.msi`)
 
-Windows 11. Run `Organiza-1.2.0.msi`; it installs for your user only, so no administrator is
+Windows 11. Run `Organiza-1.2.1.msi`; it installs for your user only, so no administrator is
 needed. The installer is not code-signed yet, so SmartScreen may ask: choose **More info** >
 **Run anyway**. Allow usage tracking and, if you like, starting at sign-in.
 

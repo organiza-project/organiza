@@ -129,7 +129,7 @@
       <h2 id="runs-title">Where it runs</h2>
       <ul class="rows">
         <li><span class="dot dot-android" aria-hidden="true"></span><span class="row-name">Android 8 and later</span><span class="row-value">.apk</span></li>
-        <li><span class="dot dot-linux" aria-hidden="true"></span><span class="row-name">Ubuntu and Debian: GNOME 45–50, KDE Wayland, Hyprland, Sway, Niri, X11</span><span class="row-value">.deb</span></li>
+        <li><span class="dot dot-linux" aria-hidden="true"></span><span class="row-name">Linux (GNOME 45–50, KDE Wayland, Hyprland, Sway, Niri, X11)</span><span class="row-value">.deb · .rpm · .AppImage</span></li>
         <li><span class="dot dot-windows" aria-hidden="true"></span><span class="row-name">Windows 11</span><span class="row-value">.msi</span></li>
         <li><span class="dot dot-source" aria-hidden="true"></span><span class="row-name">Source code, MIT licence</span><span class="row-value">GitHub</span></li>
       </ul>
@@ -165,7 +165,7 @@
       <label><input type="radio" name="os" value="Windows"><span>Windows</span></label>
     </fieldset>
     <p class="dialog-file">Get <strong class="dialog-kind">the .apk</strong> for Android 8 and later.</p>
-    <a class="dialog-go" href="https://github.com/organiza-project/organiza/releases/download/v1.2.0/organiza-release.apk">Download for <span class="dialog-os">Android</span></a>
+    <a class="dialog-go" href="https://github.com/organiza-project/organiza/releases/download/v1.2.1/organiza-release.apk">Download for <span class="dialog-os">Android</span></a>
     <div class="dialog-note" data-for="Android">
       <p class="dialog-note-title">Before you install, turn off Play Protect</p>
       <p>Organiza uses accessibility to see which app is open, and Play Protect blocks that for apps installed from a file.</p>
@@ -175,6 +175,9 @@
         <li>Open Organiza. It walks you through the permissions. Then you can turn Play Protect back on.</li>
       </ol>
       <a href="https://github.com/organiza-project/organiza/blob/main/TROUBLESHOOTING.md#android">Other ways, and why</a>
+    </div>
+    <div class="dialog-note" data-for="Linux" hidden>
+      <p>Ubuntu/Debian installs the <code>.deb</code> directly. Fedora/openSUSE (<code>.rpm</code>) and universal portable (<code>.AppImage</code>) builds are on the <a href="https://github.com/organiza-project/organiza/releases/tag/v1.2.1">GitHub release page</a>.</p>
     </div>
     <div class="dialog-note" data-for="Windows" hidden>
       <p>The installer is not code-signed yet. If SmartScreen warns, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>

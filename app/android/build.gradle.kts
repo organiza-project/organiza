@@ -14,8 +14,8 @@ android {
         applicationId = "org.organiza.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.2.0"
+        versionCode = 6
+        versionName = "1.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // The hosted backend (ADR-0015). Builds without these properties offer local and self-hosted only.

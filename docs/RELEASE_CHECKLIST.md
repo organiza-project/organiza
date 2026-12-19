@@ -30,7 +30,7 @@ Every step, with the exact commands, is in [`LAUNCH.md`](LAUNCH.md), along with 
 
 - [x] Android: `./gradlew :app:android:releaseApk` writes `dist/organiza-release.apk`
 - [x] Check the signer is yours: `apksigner verify --print-certs dist/organiza-release.apk` must not say `Organiza Dogfood`
-- [x] Linux: `./gradlew :app:desktop:packageDeb` writes `app/desktop/build/compose/binaries/main/deb/organiza_1.2.0-1_amd64.deb`
+- [x] Linux: `./gradlew :app:desktop:packageDeb :app:desktop:packageRpm` and `scripts/package-appimage.sh` write `organiza_1.2.1-1_amd64.deb`, `organiza-1.2.1-1.x86_64.rpm`, and `Organiza-1.2.1-x86_64.AppImage`
 - [x] Windows: download the `organiza-msi` artifact from the green CI run
 - [ ] Write checksums of the three installers into `SHA256SUMS` with `sha256sum`
 
@@ -57,7 +57,7 @@ differs. That erases the phone's Organiza data.
 
 ## 6. Linux, on your own computer
 
-- [ ] Quit the older Organiza that is running, then `sudo apt install ./organiza_1.2.0-1_amd64.deb`
+- [ ] Quit the older Organiza that is running, then `sudo apt install ./organiza_1.2.1-1_amd64.deb` (or `sudo dnf install ./organiza-1.2.1-1.x86_64.rpm` / run `./Organiza-1.2.1-x86_64.AppImage`)
 - [ ] Top bar: the Organiza icon shows GNOME's own menu with Open Organiza, Copilot and Quit
 - [ ] After a reboot with automatic login: Organiza says the keyring is locked; after unlocking it, Habits and Metrics work within 30 seconds without a restart
 - [ ] Habits tab adds and checks off a habit
@@ -79,7 +79,7 @@ differs. That erases the phone's Organiza data.
 
 ## 9. Publish
 
-- [ ] Tag the release commit: `git tag -a v1.2.0 -m "Organiza 1.2.0"`, then `git push origin v1.2.0`
+- [ ] Tag the release commit: `git tag -a v1.2.1 -m "Organiza 1.2.1"`, then `git push origin v1.2.1`
 - [ ] Create the GitHub release from the tag, and attach the APK, the `.deb`, the MSI and `SHA256SUMS`
 - [ ] Bump `RELEASE` and the file names in `site/site.js` and the APK link in `site/index.html`, then open the site and the README install links and make sure each one downloads
 
